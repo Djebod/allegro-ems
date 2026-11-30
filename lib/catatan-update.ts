@@ -28,6 +28,16 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
     tanggal: "2026-11-30",
+    judul: "Absen proyek staf bulanan ikut rekap dan gaji",
+    poin: [
+      {
+        teks: "Staf bulanan yang absennya terlanjur tercatat sebagai absen lapangan (karena Jabatannya di Data karyawan keliru diisi Mandor/Tukang/Kenek) kini tetap terhitung hadir di Rekap bulanan, Excel per karyawan, dan Payroll bulanan, setelah Jabatannya dibetulkan menjadi Staf. Jam masuk dan pulang diambil dari absen proyek, telat dan pulang cepat dihitung dengan jadwal kantor. Di Excel per karyawan, lokasinya bertanda \"(absen lapangan)\".",
+        peran: PENGELOLA,
+      },
+    ],
+  },
+  {
+    tanggal: "2026-11-30",
     judul: "Cut-off gaji staf tanggal 26, Excel absensi per karyawan, pratinjau slip perorangan",
     poin: [
       {

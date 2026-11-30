@@ -277,6 +277,8 @@ Rules hanya menerima absen sendiri bila `projectId` cocok dengan `currentProject
 
 ### Absensi kantor
 
+- **Jalur absen ditentukan Jabatan** (`jenisPekerja()` di `lib/karyawan.ts`): Mandor/Tukang/Kenek ke `attendance`, selain itu ke `officeAttendance`. Staf bulanan yang Jabatannya keliru diisi jabatan lapangan tampak alpa di rekap (kasus Wisnu, pengawas proyek BYD-MANADO, Nov 2026). Keputusan Bang Syam 30 Nov 2026: `lib/absen-proyek-staf.ts` mengubah absen lapangan milik orang berjabatan **non-lapangan** menjadi catatan kantor semu (id `lapangan_…`, `kantorNama` bertanda "(absen lapangan)") untuk hari yang tidak punya absen kantor. Telat/pulang cepat memakai jadwal kantor. Dibaca di `ambilBahanRekap()`, jadi rekap, Excel per karyawan, slip, dan payroll bulanan ikut. Catatan semu ini **tidak boleh dikoreksi** lewat `koreksiAbsenKantor` (dokumennya tidak ada); koreksinya di absen lapangan. Uji: `uji/absen-lapangan-staf.ts`.
+
 Mesin fingerprint **tidak dipakai lagi**. Staf kantor absen sendiri lewat HP:
 
 - Empat sesi: **masuk, istirahat, selesai istirahat, pulang** — semuanya swafoto + GPS (diubah 28 Sep 2026; sebelumnya istirahat tidak diabsenkan)

@@ -1,9 +1,10 @@
 "use client";
 
 import { collection, getDocs, query, where } from "firebase/firestore";
+import { absenLapanganUntukRekap } from "@/lib/absen-proyek-staf";
 import { dbClient } from "@/lib/firebase";
 import { periodeGaji, tanggalPembagiUpah } from "@/lib/periode-gaji";
-import type { AbsenKantor, Employee, HariLibur, PengajuanCuti, PengajuanLembur } from "@/types";
+import type { AbsenKantor, Attendance, Employee, HariLibur, PengajuanCuti, PengajuanLembur } from "@/types";
 
 /**
  * Bahan rekap satu periode gaji. Dibaca SEKALI per pilihan bulan (getDocs), bukan
@@ -24,7 +25,7 @@ export async function ambilBahanRekap(bulan: string) {
   const liburAwal = pembagi[0] < awal ? pembagi[0] : awal;
   const liburAkhir = pembagi[pembagi.length - 1] > akhir ? pembagi[pembagi.length - 1] : akhir;
 
-  const [absenSnap, cutiSnap, karyawanSnap, liburSnap, lemburSnap] = await Promise.all([
+  const [absenSnap, cutiSnap, karyawanSnap, liburSnap, lemburSnap, lapanganSnap] = await Promise.all([
     getDocs(
       query(collection(db, "officeAttendance"), where("date", ">=", awal), where("date", "<=", akhir))
     ),
@@ -40,15 +41,25 @@ export async function ambilBahanRekap(bulan: string) {
     getDocs(
       query(collection(db, "overtimeRequests"), where("tanggal", ">=", awal), where("tanggal", "<=", akhir))
     ).catch(() => null),
+    // Absen lapangan staf bulanan yang Jabatannya keliru (lib/absen-proyek-staf.ts).
+    // Peran yang tidak boleh membaca absen lapangan tetap mendapat rekapnya,
+    // hanya tanpa tambahan ini.
+    getDocs(
+      query(collection(db, "attendance"), where("date", ">=", awal), where("date", "<=", akhir))
+    ).catch(() => null),
   ]);
+
+  const karyawan = karyawanSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Employee, "id">) }));
+  const absenKantor = absenSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AbsenKantor, "id">) }));
+  const absenLapangan = (lapanganSnap?.docs || []).map((d) => ({ id: d.id, ...(d.data() as Omit<Attendance, "id">) }));
 
   return {
     masukLibur: (lemburSnap?.docs || []).map((d) => ({ id: d.id, ...(d.data() as Omit<PengajuanLembur, "id">) })),
-    absen: absenSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AbsenKantor, "id">) })),
+    absen: [...absenKantor, ...absenLapanganUntukRekap({ karyawan, absenKantor, absenLapangan })],
     cuti: cutiSnap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<PengajuanCuti, "id">) }))
       .filter((c) => c.tanggalSelesai >= awal),
-    karyawan: karyawanSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Employee, "id">) })),
+    karyawan,
     libur: liburSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<HariLibur, "id">) })),
   };
 }
