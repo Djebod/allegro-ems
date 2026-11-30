@@ -2,11 +2,11 @@
 
 import { collection, getDocs, query, where } from "firebase/firestore";
 import { dbClient } from "@/lib/firebase";
-import { tanggalDalamBulan } from "@/lib/rekap-kantor";
+import { periodeGaji, tanggalPembagiUpah } from "@/lib/periode-gaji";
 import type { AbsenKantor, Employee, HariLibur, PengajuanCuti, PengajuanLembur } from "@/types";
 
 /**
- * Bahan rekap bulanan. Dibaca SEKALI per pilihan bulan (getDocs), bukan
+ * Bahan rekap satu periode gaji. Dibaca SEKALI per pilihan bulan (getDocs), bukan
  * dipantau terus, karena satu bulan bisa berisi ratusan catatan dan kuota
  * Spark dibatasi 50.000 bacaan sehari.
  *
@@ -15,9 +15,14 @@ import type { AbsenKantor, Employee, HariLibur, PengajuanCuti, PengajuanLembur }
  */
 export async function ambilBahanRekap(bulan: string) {
   const db = dbClient();
-  const tanggal = tanggalDalamBulan(bulan);
-  const awal = tanggal[0];
-  const akhir = tanggal[tanggal.length - 1];
+  // Rentangnya periode gaji (cut-off tanggal 26), sama dengan hitungRekap.
+  const { mulai: awal, selesai: akhir } = periodeGaji(bulan);
+  // Hari libur dibaca selebar rentang pembagi upah sehari, yang pada bulan
+  // peralihan lebih panjang dari periodenya. hitungRekap membuang sendiri
+  // hari libur di luar periode.
+  const pembagi = tanggalPembagiUpah(bulan);
+  const liburAwal = pembagi[0] < awal ? pembagi[0] : awal;
+  const liburAkhir = pembagi[pembagi.length - 1] > akhir ? pembagi[pembagi.length - 1] : akhir;
 
   const [absenSnap, cutiSnap, karyawanSnap, liburSnap, lemburSnap] = await Promise.all([
     getDocs(
@@ -28,7 +33,7 @@ export async function ambilBahanRekap(bulan: string) {
     getDocs(query(collection(db, "leaveRequests"), where("tanggalMulai", "<=", akhir))),
     getDocs(collection(db, "employees")),
     getDocs(
-      query(collection(db, "holidays"), where("tanggal", ">=", awal), where("tanggal", "<=", akhir))
+      query(collection(db, "holidays"), where("tanggal", ">=", liburAwal), where("tanggal", "<=", liburAkhir))
     ),
     // Pengajuan masuk hari libur yang disetujui: hari itu dihitung hari kerja
     // biasa (client, 10 Okt 2026). Status dan jenisnya disaring di hitungRekap.

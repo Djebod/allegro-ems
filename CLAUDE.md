@@ -321,6 +321,17 @@ Satu karyawan satu bon aktif. Bisa dicicil; besarnya dibulatkan ke atas supaya c
 - **Daftar karyawan dipisah**: tab Staf kantor (STAF, PIC) dan Pekerja lapangan (MANDOR, TUKANG, KENEK). Pemilahnya `jenisPekerja()` di `lib/karyawan.ts`, berdasar posisi (`POSISI_LAPANGAN` di constants), bukan `kantorId`.
 - Detail karyawan berposisi MANDOR menampilkan daftar anak buah yang penugasannya berjalan di bawahnya.
 
+### Cut-off gaji staf tanggal 26 (30 Nov 2026)
+
+Permintaan client lewat Bang Syam: gaji staf kantor di-cut-off **tanggal 26**, bukan akhir bulan. Gaji bulan X = absensi **27 bulan sebelumnya s.d. 26 bulan X** (`TANGGAL_CUT_OFF_GAJI` di `lib/constants.ts`). "Bulan" di payroll, rekap, dan slip tetap `YYYY-MM`; yang menerjemahkannya ke rentang tanggal hanya `lib/periode-gaji.ts` (`periodeGaji`, `tanggalPeriodeGaji`, `bulanGajiUntuk`, `teksPeriodeGaji`), uji di `uji/periode-gaji.ts`. **Jangan menghitung awal/akhir bulan sendiri** (`${bulan}-01`, `new Date(t, b, 0)`) untuk apa pun yang menyangkut gaji staf.
+
+- Berlaku mulai `BULAN_MULAI_CUT_OFF_GAJI` = `2026-11`; bulan sebelumnya tetap sebulan kalender supaya payroll yang sudah dibayar tidak berubah. **November 2026 adalah peralihan: 1 s.d. 26 Nov** (keputusan Claude, bukan client: Oktober sudah dihitung sampai 31, jadi mulai 27 Okt berarti lima hari terhitung dua kali). Desember = 27 Nov s.d. 26 Des. Belum ditanyakan ke client apakah peralihannya memang begitu.
+- Ikut periode ini: `hitungRekap` + `ambilBahanRekap` (jadi **Rekap bulanan juga periode gaji**, supaya angkanya selalu sama dengan payroll), lampiran absensi slip, lembur disetujui, draf SP otomatis (`tanggalTerbit` = hari cut-off), dan `hariKerjaBulan` (pembagi upah sehari). Khusus bulan peralihan pembaginya tetap hari kerja sebulan kalender (`tanggalPembagiUpah`), supaya upah sehari tidak membengkak karena periodenya cuma 26 hari.
+- Payroll menyimpan `periodeMulai`/`periodeSelesai` saat dihitung. Payroll yang dihitung sebelum cut-off dipasang menampilkan peringatan merah dan harus **Hitung ulang**.
+- Tidak menyentuh `firestore.rules`, payroll mingguan lapangan, saldo cuti (tetap tahun kalender), maupun `gajiUntukBulan`/cicilan bon (tetap per bulan gaji).
+
+**Excel absensi per karyawan**: Rekap bulanan → "Excel per karyawan" (satu lembar per orang) dan tombol "Excel" per baris. Bentuknya meniru lembar *Attendance Info* mesin fingerprint lama. Datanya `susunKartuAbsen()` di `lib/kartu-absen.ts` (murni, diuji), berkasnya `lib/ekspor-kartu-absen.ts`. **Pratinjau slip perorangan**: Payroll bulanan → "Pratinjau slip" per baris, PDF tampil di modal (`pratinjauSlipPdf` di `lib/slip-gaji.ts`), cap DRAF selama belum dibayar.
+
 ### Potongan BPJS (8 Okt 2026)
 
 Iuran BPJS disimpan sebagai **angka rupiah per bulan**, bukan persen, dan **dipotong penuh** (client A6, 10 Okt 2026). Sejak 10 Okt 2026 **dipisah**: `employees.iuranBpjsKesehatan` dan `employees.iuranBpjsKetenagakerjaan` (Detail Karyawan → Pajak & BPJS). Kolom lama `iuranBpjs` dibaca sebagai Ketenagakerjaan bila kolom baru belum diisi (`iuranBpjsKaryawan()` di `lib/payroll-bulanan.ts`), karena saat itu perusahaan belum punya BPJS Kesehatan; menyimpan form karyawan memindahkannya ke kolom baru dan menolkan yang lama. Di baris payroll: `potonganBpjsKesehatan` + `potonganBpjsKetenagakerjaan`, totalnya `potonganBpjs` (rules menjaga total = jumlah keduanya); baris lama hanya punya total, dibaca sebagai Ketenagakerjaan saat dikoreksi atau dihitung ulang. Slip dan ekspor Excel menampilkan dua baris. Masih bisa dikoreksi selama DRAFT/REVIEW; hitung ulang **tidak menimpa** koreksi (pola potongan bon). BPJS dipotong **sebelum** bon.
@@ -362,6 +373,8 @@ lib/          aturan bisnis, akses data, util
   data-sp.ts      surat peringatan
   data-lembur.ts  pengakuan lembur (overtimeRequests)
   payroll.ts      mesin hitung upah
+  periode-gaji.ts periode gaji staf (cut-off tanggal 26)
+  kartu-absen.ts  kartu absen per karyawan (bahan Excel)
   cuti.ts         aturan cuti
   lembur.ts       aturan pengakuan lembur + jam lembur yang dibayar
   karyawan.ts     pemilah staf kantor / pekerja lapangan
@@ -413,7 +426,7 @@ Daftar pertanyaan dijawab client pada presentasi 10 Okt 2026. Jawaban aslinya ad
 | A7 | PPh 21 **boleh dicatat**; client punya rumus yang sudah pernah dibuat, **minta berkasnya** sebelum dipasang | Menunggu berkas |
 | A8 | THR dibayar setahun sekali sebelum Lebaran; rumus belum dijawab | Menunggu rumus |
 | A9 | **Rekening pembayar bisa berubah tiap periode**: diisi/diubah saat payroll disusun, bawaan dari data karyawan | **Sudah dipasang** (10 Okt 2026): `rekeningPembayar` disalin ke `payrollItems` (mingguan, `hitungUpahKaryawan`) dan `payrollBulananItems` (`susunItemBulanan`), bisa diganti di modal ubah baris selama DRAFT/REVIEW, hitung ulang mempertahankan; ringkasan "per rekening pembayar" di kedua halaman dan kolom di ekspor Excel |
-| A10 | Cut-off absensi akhir bulan; **gajian hari Sabtu** terdekat tanggal 1, paling lambat tanggal 3 | Tanggal bayar pada payroll bulanan |
+| A10 | Cut-off absensi akhir bulan; **gajian hari Sabtu** terdekat tanggal 1, paling lambat tanggal 3 | **Cut-off diubah jadi tanggal 26** (30 Nov 2026, sudah dipasang, lihat bagian 7). Tanggal bayar pada payroll bulanan belum |
 | A11 | Gaji **tidak dibulatkan** | Tidak ada perubahan |
 | B6 | Batas ajukan lembur sendiri **1 hari** setelah tanggal lembur (bukan 7). Lembur < 1 jam gugur, tapi bisa dianulir Admin | **Sudah dipasang** (10 Okt 2026). Anulir lembur < 1 jam belum ada |
 | B4 | Upah mingguan diproses Jumat, dibayar Sabtu | Tanggal bayar pada payroll mingguan |

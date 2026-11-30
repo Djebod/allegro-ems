@@ -13,6 +13,7 @@ import { dbClient } from "@/lib/firebase";
 import { tanggalHariIni } from "@/lib/absensi";
 import { bacaAngka, keRupiah, rupiahPenuh } from "@/lib/rupiah";
 import { namaBulan, pesertaRekap } from "@/lib/rekap-kantor";
+import { bulanGajiUntuk, periodeGaji, teksPeriodeGaji } from "@/lib/periode-gaji";
 import {
   buatPayrollBulanan,
   isiJenisTunjanganBawaan,
@@ -48,9 +49,9 @@ function Daftar() {
   const sudahAda = daftar.some((p) => p.bulan === bulan);
 
   async function hitung() {
-    if (bulan >= bulanIni) {
+    if (periodeGaji(bulan).selesai >= tanggalHariIni()) {
       const lanjut = window.confirm(
-        `${namaBulan(bulan)} belum selesai. Angka kehadirannya baru sampai kemarin dan harus dihitung ulang di akhir bulan. Tetap buat sekarang?`
+        `Periode gaji ${namaBulan(bulan)} (${teksPeriodeGaji(bulan)}) belum selesai. Angka kehadirannya baru sampai kemarin dan harus dihitung ulang sesudah cut-off. Tetap buat sekarang?`
       );
       if (!lanjut) return;
     }
@@ -74,7 +75,8 @@ function Daftar() {
               type="month"
               className="input-dasar"
               value={bulan}
-              max={bulanIni}
+              // Sesudah cut-off, periode gaji bulan berikutnya sudah berjalan.
+              max={bulanGajiUntuk(tanggalHariIni())}
               onChange={(e) => e.target.value && setBulan(e.target.value)}
             />
           </Field>
@@ -89,7 +91,8 @@ function Daftar() {
           )}
         </div>
         <p className="mt-3 text-xs text-muted">
-          Angka kehadiran, alpa, dan denda telat diambil dari Rekap Bulanan. Gaji pokok dari tab Gaji Pokok. Lembur,
+          Periode absensi gaji {namaBulan(bulan)}: <b className="text-ink">{teksPeriodeGaji(bulan)}</b> (cut-off tanggal
+          26). Angka kehadiran, alpa, dan denda telat diambil dari Rekap Bulanan. Gaji pokok dari tab Gaji Pokok. Lembur,
           potongan alpa, dan uang kerajinan diisi manual sesudahnya.
         </p>
       </div>

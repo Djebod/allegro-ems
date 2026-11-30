@@ -1,5 +1,6 @@
 "use client";
 
+import { teksRentangTanggal } from "@/lib/periode-gaji";
 import { ARTI_KODE, namaBulan, type BarisRekap, type HasilRekap, type KodeHari } from "@/lib/rekap-kantor";
 
 /*
@@ -83,6 +84,12 @@ function ribuan(n: number): string {
   return n ? n.toLocaleString("id-ID") : "0";
 }
 
+/** "November 2026 (1 Nov s.d. 26 Nov 2026)": bulan gaji berikut rentang cut-off-nya. */
+function teksPeriode(hasil: HasilRekap): string {
+  const t = hasil.tanggal;
+  return `${namaBulan(hasil.bulan)} (${teksRentangTanggal(t[0], t[t.length - 1])})`;
+}
+
 function namaBerkas(hasil: HasilRekap, ext: string) {
   return `Rekap-Absensi-Kantor-${hasil.bulan}.${ext}`;
 }
@@ -124,7 +131,7 @@ export async function eksporRekapExcel(opsi: {
   wb.created = new Date();
   const logo = await ambilLogo();
   const idLogo = logo ? wb.addImage({ buffer: logo, extension: "png" }) : null;
-  const periode = namaBulan(opsi.hasil.bulan);
+  const periode = teksPeriode(opsi.hasil);
 
   type Lembar = import("exceljs").Worksheet;
 
@@ -299,7 +306,7 @@ export async function eksporRekapPdf(opsi: {
   const tepi = 10;
   const logo = await ambilLogo();
   const logoUrl = logo ? keDataUrl(logo) : null;
-  const periode = namaBulan(opsi.hasil.bulan);
+  const periode = teksPeriode(opsi.hasil);
   const dicetak = `Dicetak ${new Date().toLocaleString("id-ID")} oleh ${opsi.dibuatOleh}`;
 
   function kop(sub: string): number {

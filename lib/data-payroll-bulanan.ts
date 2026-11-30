@@ -17,6 +17,7 @@ import { dbClient } from "@/lib/firebase";
 import { keTanggal, tanggalHariIni } from "@/lib/absensi";
 import { bonBerjalan, catatPembayaranBon } from "@/lib/data";
 import { ambilBahanRekap } from "@/lib/data-rekap";
+import { periodeGaji } from "@/lib/periode-gaji";
 import { barisTanpaAbsen, hitungRekap } from "@/lib/rekap-kantor";
 import {
   KOLOM_MANUAL,
@@ -286,8 +287,12 @@ export async function buatPayrollBulanan(bulan: string, oleh: string) {
   if (items.length === 0) throw new Error("Belum ada staf kantor yang bisa dihitung untuk bulan ini.");
 
   const batch = writeBatch(db);
+  const periode = periodeGaji(bulan);
   batch.set(ref, {
     bulan,
+    // Dicatat supaya terlihat payroll ini dihitung dari absensi tanggal berapa.
+    periodeMulai: periode.mulai,
+    periodeSelesai: periode.selesai,
     status: "DRAFT" as StatusPayroll,
     bonDiproses: false,
     dibuatOleh: oleh,
@@ -343,7 +348,13 @@ export async function hitungUlangBulanan(p: PayrollBulanan, sekarang: ItemPayrol
       updatedAt: serverTimestamp(),
     })
   );
-  batch.update(doc(db, "payrollBulanan", p.bulan), { ...jumlahkanBulanan(items), updatedAt: serverTimestamp() });
+  const periode = periodeGaji(p.bulan);
+  batch.update(doc(db, "payrollBulanan", p.bulan), {
+    ...jumlahkanBulanan(items),
+    periodeMulai: periode.mulai,
+    periodeSelesai: periode.selesai,
+    updatedAt: serverTimestamp(),
+  });
   await batch.commit();
   return items.length;
 }
@@ -429,9 +440,10 @@ export async function majukanStatusBulanan(p: PayrollBulanan, oleh: string) {
 /**
  * Seluruh baris payroll sebulan, dijadikan bentuk slip lengkap dengan
  * lampiran absensi harian, sisa cuti/sakit, riwayat kasbon, dan SP -
- * mengikuti form slip manual perusahaan.
+ * mengikuti form slip manual perusahaan. Dengan `kode`, hanya slip karyawan
+ * itu yang disusun (pratinjau perorangan).
  */
-export async function susunSlip(bulan: string, oleh: string) {
+export async function susunSlip(bulan: string, oleh: string, kode?: string) {
   const db = dbClient();
   const tahun = Number(bulan.slice(0, 4));
   const [itemSnap, bahan, saldoSnap, bonSnap, bayarSnap, spSnap] = await Promise.all([
@@ -446,6 +458,7 @@ export async function susunSlip(bulan: string, oleh: string) {
   const karyawan = new Map(bahan.karyawan.map((k) => [k.id, k]));
   const rekap = hitungRekap({ bulan, hariIni: tanggalHariIni(), ...bahan });
   const rekapPer = new Map(rekap.baris.map((b) => [b.employeeId, b]));
+  // Awal dan akhir PERIODE gaji (cut-off), bukan bulan kalender.
   const akhirBulan = rekap.tanggal[rekap.tanggal.length - 1];
   const awalBulan = rekap.tanggal[0];
 
@@ -466,6 +479,7 @@ export async function susunSlip(bulan: string, oleh: string) {
 
   return itemSnap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<ItemPayrollBulanan, "id">) }))
+    .filter((i) => !kode || i.employeeId === kode)
     .sort((a, b) => a.employeeName.localeCompare(b.employeeName, "id"))
     .map((i) => {
       const baris = rekapPer.get(i.employeeId);

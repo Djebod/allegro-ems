@@ -6,11 +6,14 @@ export default function Modal({
   judul,
   terbuka,
   onTutup,
+  lebar,
   children,
 }: {
   judul: string;
   terbuka: boolean;
   onTutup: () => void;
+  /** Untuk isi yang butuh ruang, mis. pratinjau PDF. */
+  lebar?: boolean;
   children: React.ReactNode;
 }) {
   useEffect(() => {
@@ -24,7 +27,7 @@ export default function Modal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-allegro-800/40 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white sm:rounded-2xl">
+      <div className={`max-h-[92vh] w-full ${lebar ? "max-w-4xl" : "max-w-lg"} overflow-y-auto rounded-t-2xl bg-white sm:rounded-2xl`}>
         <div className="sticky top-0 flex items-center justify-between border-b border-line bg-white px-5 py-3">
           <h2 className="font-bold text-allegro-700">{judul}</h2>
           <button onClick={onTutup} className="btn-ringan" aria-label="Tutup">

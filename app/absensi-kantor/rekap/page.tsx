@@ -9,6 +9,9 @@ import { tanggalHariIni } from "@/lib/absensi";
 import { ambilBahanRekap } from "@/lib/data-rekap";
 import { buatDrafSPOtomatis, cekDrafSPOtomatis } from "@/lib/data-sp";
 import { eksporRekapExcel, eksporRekapPdf } from "@/lib/ekspor-rekap";
+import { eksporKartuAbsenExcel, namaBerkasKartu } from "@/lib/ekspor-kartu-absen";
+import { susunKartuAbsen } from "@/lib/kartu-absen";
+import { bulanGajiUntuk, periodeGaji, teksPeriodeGaji } from "@/lib/periode-gaji";
 import { BATAS_SKOR_SP } from "@/lib/denda-telat";
 import { ARTI_KODE, hitungRekap, namaBulan, type BarisRekap, type HasilRekap, type KodeHari } from "@/lib/rekap-kantor";
 
@@ -50,9 +53,12 @@ function Isi() {
   const hariIni = tanggalHariIni();
   const [bulan, setBulan] = useState(hariIni.slice(0, 7));
   const [hasil, setHasil] = useState<HasilRekap | null>(null);
+  // Bahan mentahnya disimpan juga: Excel per karyawan butuh jam tiap sesi,
+  // dan membacanya lagi dari Firestore berarti ratusan bacaan tambahan.
+  const [bahan, setBahan] = useState<Awaited<ReturnType<typeof ambilBahanRekap>> | null>(null);
   const [memuat, setMemuat] = useState(true);
   const [salah, setSalah] = useState<string | null>(null);
-  const [mengekspor, setMengekspor] = useState<"excel" | "pdf" | null>(null);
+  const [mengekspor, setMengekspor] = useState<string | null>(null);
 
   const [cari, setCari] = useState("");
   const [divisi, setDivisi] = useState("SEMUA");
@@ -76,6 +82,7 @@ function Isi() {
     try {
       const bahan = await ambilBahanRekap(bulan);
       const ringkasan = hitungRekap({ bulan, hariIni, ...bahan });
+      setBahan(bahan);
       setHasil(ringkasan);
       // Draf SP tidak lagi dibuat otomatis di sini (15 Okt 2026, usul Bang
       // Syam): kegagalannya pernah tampil sebagai "data rekap tidak bisa
@@ -95,6 +102,7 @@ function Isi() {
       const sebab = e instanceof Error && e.message ? ` (${e.message})` : "";
       setSalah(`Data rekap tidak bisa dibaca${sebab}. Periksa koneksi, lalu pastikan Security Rules terbaru sudah di-publish.`);
       setHasil(null);
+      setBahan(null);
     } finally {
       setMemuat(false);
     }
@@ -110,14 +118,13 @@ function Isi() {
     setMembuatDraf(b.employeeId);
     setPesanDraf(null);
     try {
-      const [tahun, bln] = bulan.split("-").map(Number);
-      const akhir = String(new Date(tahun, bln, 0).getDate()).padStart(2, "0");
       const hasilBuat = await buatDrafSPOtomatis({
         employeeId: b.employeeId,
         employeeName: b.nama,
         divisi: b.divisi,
         bulan,
-        tanggalTerbit: `${bulan}-${akhir}`,
+        // Hari terakhir periode gaji (cut-off), bukan akhir bulan kalender.
+        tanggalTerbit: periodeGaji(bulan).selesai,
         uraian: `Skor keterlambatan mencapai ${BATAS_SKOR_SP} pada rekap ${namaBulan(bulan)}. Menunggu penerbitan Owner.`,
         oleh: profile.email,
       });
@@ -198,6 +205,31 @@ function Isi() {
     }
   }
 
+  /**
+   * Excel absensi per karyawan (jam tiap sesi per tanggal), untuk dicek
+   * sebelum gajian. Tanpa argumen: semua yang lolos saringan, satu lembar
+   * per orang. Dengan satu baris: berkas untuk orang itu saja.
+   */
+  async function eksporKartu(satu?: BarisRekap) {
+    if (!hasil || !bahan) return;
+    setMengekspor(satu ? `kartu-${satu.employeeId}` : "kartu");
+    setSalah(null);
+    try {
+      const kartu = (satu ? [satu] : baris).map((b) =>
+        susunKartuAbsen({ hasil, baris: b, absen: bahan.absen, cuti: bahan.cuti, lembur: bahan.masukLibur })
+      );
+      await eksporKartuAbsenExcel({
+        kartu,
+        dibuatOleh: profile?.name || "",
+        namaBerkas: namaBerkasKartu(bulan, satu ? { employeeId: satu.employeeId, nama: satu.nama } : undefined),
+      });
+    } catch {
+      setSalah("Berkas Excel absensi per karyawan gagal dibuat. Coba lagi.");
+    } finally {
+      setMengekspor(null);
+    }
+  }
+
   function aturUrutan(u: Urutan) {
     if (urutan === u) setNaik(!naik);
     else {
@@ -248,9 +280,10 @@ function Isi() {
             type="month"
             className="input-dasar"
             value={bulan}
-            max={hariIni.slice(0, 7)}
+            // Sesudah cut-off, periode gaji bulan berikutnya sudah berjalan.
+            max={bulanGajiUntuk(hariIni)}
             onChange={(e) => e.target.value && setBulan(e.target.value)}
-            aria-label="Bulan"
+            aria-label="Bulan gaji"
           />
           <input
             className="input-dasar"
@@ -293,6 +326,14 @@ function Isi() {
             </button>
             <button className="btn-ringan" onClick={() => ekspor("excel")} disabled={!hasil || !baris.length || !!mengekspor}>
               {mengekspor === "excel" ? "Menyusun…" : "Ekspor Excel"}
+            </button>
+            <button
+              className="btn-ringan"
+              onClick={() => eksporKartu()}
+              disabled={!hasil || !bahan || !baris.length || !!mengekspor}
+              title="Satu lembar per karyawan: jam masuk, istirahat, pulang, dan lembur tiap tanggal"
+            >
+              {mengekspor === "kartu" ? "Menyusun…" : "Excel per karyawan"}
             </button>
             <button className="btn-utama" onClick={() => ekspor("pdf")} disabled={!hasil || !baris.length || !!mengekspor}>
               {mengekspor === "pdf" ? "Menyusun…" : "Ekspor PDF"}
@@ -338,8 +379,9 @@ function Isi() {
           </div>
 
           <p className="mt-4 text-xs text-muted">
-            {namaBulan(bulan)} · menampilkan {baris.length} dari {hasil.baris.length} karyawan
-            {bulan === hariIni.slice(0, 7) && " · bulan berjalan, dinilai sampai kemarin"}
+            Gaji {namaBulan(bulan)} · periode <b className="text-ink">{teksPeriodeGaji(bulan)}</b> · menampilkan{" "}
+            {baris.length} dari {hasil.baris.length} karyawan
+            {periodeGaji(bulan).selesai >= hariIni && " · periode berjalan, dinilai sampai kemarin"}
           </p>
 
           {baris.length === 0 ? (
@@ -348,7 +390,7 @@ function Isi() {
             </div>
           ) : tampilan === "ringkasan" ? (
             <div className="mt-2 overflow-x-auto rounded-xl border border-line bg-white">
-              <table className="tabel-padat min-w-[1120px]">
+              <table className="tabel-padat min-w-[1180px]">
                 <thead>
                   <tr>
                     <th className="w-8">No</th>
@@ -368,6 +410,7 @@ function Isi() {
                     <Kepala label="Alpa" kolom="alpa" kanan />
                     <th className="text-right">Jam kerja</th>
                     <Kepala label="% Hadir" kolom="persenHadir" kanan />
+                    <th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -424,10 +467,24 @@ function Isi() {
                         <td className={`text-right ${b.alpa ? "font-bold text-bahaya" : ""}`}>{b.alpa}</td>
                         <td className="text-right">{b.jamKerja}</td>
                         <td className="text-right font-semibold text-ink">{b.persenHadir}%</td>
+                        <td className="text-right">
+                          <button
+                            className="btn-ringan !px-2 !py-1 !text-xs"
+                            disabled={!bahan || !!mengekspor}
+                            title={`Unduh Excel absensi ${b.nama}`}
+                            onClick={(e) => {
+                              // Klik baris membuka rincian harian; tombol ini jangan ikut.
+                              e.stopPropagation();
+                              eksporKartu(b);
+                            }}
+                          >
+                            {mengekspor === `kartu-${b.employeeId}` ? "…" : "Excel"}
+                          </button>
+                        </td>
                       </tr>
                       {buka === b.employeeId && (
                         <tr>
-                          <td colSpan={17} className="!bg-allegro-50 !py-3">
+                          <td colSpan={18} className="!bg-allegro-50 !py-3">
                             <Harian b={b} />
                             {(b.terlambatBerizin > 0 || b.terlambatMenungguIzin > 0) && (
                               <p className="mt-2 text-[11px] text-muted">
@@ -521,6 +578,10 @@ function Isi() {
                 </li>
                 <li>Izin per jam (datang terlambat, pulang awal) tidak menghapus catatan telatnya.</li>
                 <li>Hari sebelum tanggal masuk karyawan tidak dinilai.</li>
+                <li>
+                  Rekap mengikuti periode gaji: cut-off tanggal 26, jadi satu bulan gaji dihitung dari tanggal 27 bulan
+                  sebelumnya sampai tanggal 26.
+                </li>
               </ul>
             </div>
             <div>

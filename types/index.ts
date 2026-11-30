@@ -814,6 +814,13 @@ export interface GajiBulanan {
 export interface PayrollBulanan {
   id: string;
   bulan: string;
+  /**
+   * Rentang absensi yang dipakai saat payroll terakhir dihitung (cut-off
+   * tanggal 26, sejak 30 Nov 2026). Kosong pada payroll yang dihitung
+   * sebelum itu.
+   */
+  periodeMulai?: string;
+  periodeSelesai?: string;
   status: StatusPayroll;
   totalKaryawan: number;
   totalKotor: number;

@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { tanggalHariIni } from "@/lib/absensi";
 import { bacaAngka, keRupiah, rupiahPenuh } from "@/lib/rupiah";
 import { namaBulan } from "@/lib/rekap-kantor";
+import { periodeGaji, teksPeriodeGaji } from "@/lib/periode-gaji";
 import {
   NAMA_STATUS,
   SAMARAN_GAJI,
@@ -35,11 +36,11 @@ import {
   ubahItemBulanan,
 } from "@/lib/data-payroll-bulanan";
 import { eksporPayrollBulananExcel, eksporPayrollBulananPdf } from "@/lib/ekspor-payroll-bulanan";
-import { namaBerkasSlip, unduhSlipPdf } from "@/lib/slip-gaji";
+import { namaBerkasSlip, pratinjauSlipPdf, unduhSlipPdf } from "@/lib/slip-gaji";
 import { ambilLemburDisetujui } from "@/lib/data-lembur";
 import { totalJamLemburDisetujui, totalJamMasukLiburDisetujui } from "@/lib/lembur";
 import { semuaKaryawan } from "@/lib/data";
-import { REKENING_PEMBAYAR } from "@/lib/constants";
+import { BULAN_MULAI_CUT_OFF_GAJI, REKENING_PEMBAYAR } from "@/lib/constants";
 import type { ItemPayrollBulanan, PayrollBulanan, PengajuanLembur, SlipGaji, StatusPayroll } from "@/types";
 
 const TOMBOL_MAJU: Record<StatusPayroll, string> = {
@@ -105,9 +106,25 @@ function Isi({ bulan }: { bulan: string }) {
 
   /** Slip dari halaman ini: slip resmi kalau sudah dibayar, draf kalau belum. */
   async function unduhSlip(kode?: string) {
-    const semua = await susunSlip(bulan, profile?.name || "");
-    const dipilih = kode ? semua.filter((s) => s.employeeId === kode) : semua;
+    const dipilih = await susunSlip(bulan, profile?.name || "", kode);
     await unduhSlipPdf({ slip: dipilih, namaBerkas: namaBerkasSlip(bulan, kode), draf: !sudahDibayar });
+  }
+
+  /**
+   * Pratinjau slip satu orang di layar (permintaan client, 30 Nov 2026):
+   * Finance memeriksa slipnya dulu, baru mengunduh kalau sudah benar.
+   */
+  const [lihatSlip, setLihatSlip] = useState<{ url: string; nama: string; kode: string; berkas: string } | null>(null);
+  async function bukaPratinjauSlip(i: ItemPayrollBulanan) {
+    const slip = await susunSlip(bulan, profile?.name || "", i.employeeId);
+    const berkas = namaBerkasSlip(bulan, i.employeeId);
+    const url = await pratinjauSlipPdf({ slip, namaBerkas: berkas, draf: !sudahDibayar });
+    setLihatSlip({ url, nama: i.employeeName, kode: i.employeeId, berkas });
+  }
+  function tutupPratinjauSlip() {
+    // Alamat blob memegang PDF di memori sampai dilepas.
+    if (lihatSlip) URL.revokeObjectURL(lihatSlip.url);
+    setLihatSlip(null);
   }
 
   useEffect(() => {
@@ -129,9 +146,9 @@ function Isi({ bulan }: { bulan: string }) {
    */
   const [lemburDisetujui, setLemburDisetujui] = useState<PengajuanLembur[]>([]);
   useEffect(() => {
-    const [t, b] = bulan.split("-").map(Number);
-    const akhir = `${bulan}-${String(new Date(t, b, 0).getDate()).padStart(2, "0")}`;
-    ambilLemburDisetujui(`${bulan}-01`, akhir).then(setLemburDisetujui).catch(() => setLemburDisetujui([]));
+    // Rentangnya periode gaji (cut-off tanggal 26), sama dengan yang dipakai menghitung.
+    const { mulai, selesai } = periodeGaji(bulan);
+    ambilLemburDisetujui(mulai, selesai).then(setLemburDisetujui).catch(() => setLemburDisetujui([]));
   }, [bulan]);
 
   // Karyawan yang ditandai tidak dihitung lembur: kolom lemburnya dikunci nol.
@@ -159,7 +176,12 @@ function Isi({ bulan }: { bulan: string }) {
   }, [items, cari, hanyaPeringatan]);
 
   const adaPeringatan = items.filter((i) => peringatanItem(i).length > 0).length;
-  const belumBulan = bulan >= tanggalHariIni().slice(0, 7);
+  const periode = periodeGaji(bulan);
+  const belumBulan = periode.selesai >= tanggalHariIni();
+  // Payroll yang dihitung sebelum cut-off tanggal 26 dipasang masih memakai
+  // absensi sampai akhir bulan; angkanya baru ikut periode baru sesudah
+  // dihitung ulang.
+  const periodeLama = !!p && (p.periodeSelesai ? p.periodeSelesai !== periode.selesai : bulan >= BULAN_MULAI_CUT_OFF_GAJI);
 
   async function jalankan(nama: string, kerja: () => Promise<string | void>) {
     setSibuk(nama);
@@ -266,6 +288,9 @@ function Isi({ bulan }: { bulan: string }) {
             <p className="mt-2 text-sm text-muted">
               Dibuat oleh {p.dibuatOleh}
               {p.disetujuiOleh ? ` · disetujui ${p.disetujuiOleh}` : ""}
+            </p>
+            <p className="text-sm text-muted">
+              Periode absensi: <b className="text-ink">{teksPeriodeGaji(bulan)}</b>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -380,8 +405,18 @@ function Isi({ bulan }: { bulan: string }) {
         )}
         {belumBulan && p.status === "DRAFT" && (
           <p className="mt-3 rounded-lg bg-kuning-400/30 px-3 py-2 text-xs text-allegro-800">
-            {namaBulan(bulan)} belum selesai. Angka kehadiran baru sampai kemarin — tekan Hitung ulang di awal bulan
-            berikutnya sebelum diajukan.
+            Periode gaji {namaBulan(bulan)} ({teksPeriodeGaji(bulan)}) belum selesai. Angka kehadiran baru sampai
+            kemarin — tekan Hitung ulang sesudah tanggal cut-off sebelum diajukan.
+          </p>
+        )}
+        {periodeLama && (
+          <p className="mt-3 rounded-lg bg-red-100 px-3 py-2 text-xs font-semibold text-bahaya">
+            Payroll ini dihitung sebelum cut-off tanggal 26 berlaku, jadi angkanya masih memakai absensi sampai akhir
+            bulan. {p.status === "DRAFT"
+              ? "Tekan Hitung ulang supaya mengikuti periode di atas (isian manual tidak hilang)."
+              : p.status === "REVIEW"
+                ? "Kembalikan ke draft lalu tekan Hitung ulang supaya mengikuti periode di atas."
+                : "Statusnya sudah tidak bisa dihitung ulang; lampiran absensi di slip mengikuti periode di atas."}
           </p>
         )}
 
@@ -517,10 +552,14 @@ function Isi({ bulan }: { bulan: string }) {
                       <button
                         className="btn-ringan ml-1 !px-2 !py-1 !text-xs"
                         disabled={!!sibuk}
-                        onClick={() => jalankan(`slip-${i.employeeId}`, () => unduhSlip(i.employeeId))}
-                        title={sudahDibayar ? "Unduh slip gaji" : "Pratinjau slip (cap DRAF)"}
+                        onClick={() => jalankan(`slip-${i.employeeId}`, () => bukaPratinjauSlip(i))}
+                        title={
+                          sudahDibayar
+                            ? `Lihat slip gaji ${i.employeeName} di layar`
+                            : `Pratinjau slip ${i.employeeName} di layar (cap DRAF)`
+                        }
                       >
-                        {sibuk === `slip-${i.employeeId}` ? "…" : "Slip"}
+                        {sibuk === `slip-${i.employeeId}` ? "Menyusun…" : "Pratinjau slip"}
                       </button>
                     )}
                   </td>
@@ -532,11 +571,44 @@ function Isi({ bulan }: { bulan: string }) {
       </div>
 
       <p className="mt-3 text-xs leading-relaxed text-muted">
-        Hadir, alpa, telat, dan denda telat diambil dari Rekap Bulanan saat payroll dihitung — kalau absensi atau cuti
-        dibetulkan, tekan Hitung ulang (isian manual tidak hilang). Lembur dan potongan alpa diisi manual sampai rumusnya
-        diputuskan. Uang kerajinan hanya bisa diisi Owner. Potongan bon tidak pernah membuat gaji minus dan dibukukan ke
+        Hadir, alpa, telat, dan denda telat diambil dari Rekap Bulanan saat payroll dihitung, untuk periode{" "}
+        {teksPeriodeGaji(bulan)} (cut-off tanggal 26) — kalau absensi atau cuti dibetulkan, tekan Hitung ulang (isian
+        manual tidak hilang). Lembur dan potongan alpa terisi otomatis dan masih bisa dikoreksi. Uang kerajinan hanya bisa diisi Owner. Potongan bon tidak pernah membuat gaji minus dan dibukukan ke
         kasbon saat payroll disetujui.
       </p>
+
+      {/* Pratinjau slip perorangan */}
+      <Modal
+        judul={lihatSlip ? `${sudahDibayar ? "Slip gaji" : "Pratinjau slip"} · ${lihatSlip.nama}` : ""}
+        terbuka={!!lihatSlip}
+        onTutup={tutupPratinjauSlip}
+        lebar
+      >
+        {lihatSlip && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted">
+                {namaBulan(bulan)} · periode absensi {teksPeriodeGaji(bulan)}
+                {!sudahDibayar && " · belum dibayar, slip bercap DRAF"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <a className="btn-ringan" href={lihatSlip.url} target="_blank" rel="noreferrer">
+                  Buka di tab baru
+                </a>
+                <a className="btn-utama" href={lihatSlip.url} download={lihatSlip.berkas}>
+                  Unduh PDF
+                </a>
+              </div>
+            </div>
+            {/* Di sebagian HP, PDF tidak bisa tampil di dalam halaman; dua tombol di atas tetap jalan. */}
+            <iframe
+              title={`Slip gaji ${lihatSlip.nama}`}
+              src={lihatSlip.url}
+              className="h-[72vh] w-full rounded-lg border border-line bg-surface"
+            />
+          </div>
+        )}
+      </Modal>
 
       {/* Form isian per karyawan */}
       <Modal judul={ubah ? ubah.employeeName : ""} terbuka={!!ubah} onTutup={() => setUbah(null)}>

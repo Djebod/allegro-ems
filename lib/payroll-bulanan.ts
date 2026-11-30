@@ -1,4 +1,5 @@
-import { tanggalDalamBulan, type BarisRekap } from "@/lib/rekap-kantor";
+import { tanggalPembagiUpah } from "@/lib/periode-gaji";
+import type { BarisRekap } from "@/lib/rekap-kantor";
 import { hariLibur, tarifLemburPerJam } from "@/lib/lembur";
 import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, JenisTunjangan, StatusPayroll } from "@/types";
 
@@ -31,13 +32,15 @@ import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, It
  */
 
 /**
- * Hari kerja dalam sebulan penuh: hari kalender dikurangi Minggu dan hari
- * libur terdaftar. Sabtu hari kerja biasa (client, 10 Okt 2026). Dipakai
- * sebagai pembagi upah sehari, jadi dihitung sebulan penuh - bukan hanya
- * hari yang sudah lewat seperti `BarisRekap.hariKerja`.
+ * Hari kerja dalam satu periode gaji penuh: hari kalender dikurangi Minggu
+ * dan hari libur terdaftar. Sabtu hari kerja biasa (client, 10 Okt 2026).
+ * Dipakai sebagai pembagi upah sehari, jadi dihitung seperiode penuh - bukan
+ * hanya hari yang sudah lewat seperti `BarisRekap.hariKerja`. Sejak cut-off
+ * tanggal 26 (30 Nov 2026) periodenya 27 s.d. 26; bulan peralihan tetap
+ * sebulan kalender (lihat `tanggalPembagiUpah`).
  */
 export function hariKerjaBulan(bulan: string, libur: Pick<HariLibur, "tanggal">[]): number {
-  return tanggalDalamBulan(bulan).filter((t) => !hariLibur(t, libur)).length;
+  return tanggalPembagiUpah(bulan).filter((t) => !hariLibur(t, libur)).length;
 }
 
 /** Upah sehari staf kantor, dibulatkan ke rupiah supaya angka di slip sama dengan yang dikalikan. */

@@ -2,6 +2,7 @@ import { keTanggal } from "@/lib/absensi";
 import { JENIS_CUTI } from "@/lib/cuti";
 import { BATAS_SKOR_SP, golonganTelat } from "@/lib/denda-telat";
 import { jenisPengajuan } from "@/lib/lembur";
+import { tanggalPeriodeGaji } from "@/lib/periode-gaji";
 import type { AbsenKantor, Employee, HariLibur, PengajuanCuti, PengajuanLembur } from "@/types";
 
 /**
@@ -9,6 +10,10 @@ import type { AbsenKantor, Employee, HariLibur, PengajuanCuti, PengajuanLembur }
  *
  * Berkas ini hanya menghitung. Tidak membaca Firestore, tidak menyentuh
  * layar, supaya bisa diuji dengan `npm run uji` tanpa internet.
+ *
+ * "Bulan" di sini adalah bulan gaji: tanggalnya mengikuti periode cut-off
+ * (27 bulan sebelumnya s.d. 26, lihat lib/periode-gaji.ts), karena rekap
+ * ini sumber angka payroll bulanan dan keduanya harus selalu sama.
  *
  * Setiap hari kerja setiap karyawan diberi SATU kode. Urutan penentuannya
  * penting, dan sengaja ditulis berurutan di `kodeHari()`:
@@ -104,12 +109,14 @@ export interface BarisRekap {
 
 export interface HasilRekap {
   bulan: string;
+  /** Tanggal periode gaji bulan itu (cut-off tanggal 26), bukan selalu sebulan kalender. */
   tanggal: string[];
   /** Tanggal yang libur untuk semua orang: Minggu dan hari libur resmi. */
   libur: Record<string, string>;
   baris: BarisRekap[];
 }
 
+/** Sebulan KALENDER. Rekap dan payroll memakai periode gaji: `tanggalPeriodeGaji()`. */
 export function tanggalDalamBulan(bulan: string): string[] {
   const [t, b] = bulan.split("-").map(Number);
   const jumlah = new Date(t, b, 0).getDate();
@@ -176,7 +183,8 @@ export function hitungRekap(opsi: {
   /** Pengajuan masuk hari libur (overtimeRequests jenis MASUK_LIBUR); hanya yang DISETUJUI yang dipakai. */
   masukLibur?: PengajuanLembur[];
 }): HasilRekap {
-  const tanggal = tanggalDalamBulan(opsi.bulan);
+  // Periode gaji, bukan bulan kalender: rekap inilah sumber angka payroll.
+  const tanggal = tanggalPeriodeGaji(opsi.bulan);
 
   const libur: Record<string, string> = {};
   tanggal.forEach((t) => hariMinggu(t) && (libur[t] = "Minggu"));

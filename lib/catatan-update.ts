@@ -27,6 +27,31 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-11-30",
+    judul: "Cut-off gaji staf tanggal 26, Excel absensi per karyawan, pratinjau slip perorangan",
+    poin: [
+      {
+        teks: "Gaji staf kantor kini memakai cut-off tanggal 26: satu bulan gaji dihitung dari absensi tanggal 27 bulan sebelumnya sampai tanggal 26. Khusus November 2026 (bulan peralihan) dihitung tanggal 1 sampai 26, karena Oktober sudah dihitung sampai tanggal 31.",
+        peran: PENGELOLA,
+      },
+      {
+        teks: "Rekap bulanan mengikuti periode yang sama, dan rentang tanggalnya tertulis di atas tabel. Absen tanggal 27 ke atas masuk rekap dan gaji bulan berikutnya.",
+        peran: PENGELOLA,
+      },
+      {
+        teks: "Rekap bulanan: tombol \"Excel per karyawan\" mengunduh satu berkas berisi satu lembar per orang (jam masuk, istirahat, pulang, lembur, telat, dan pulang cepat tiap tanggal). Tombol \"Excel\" di ujung tiap baris mengunduh untuk satu orang saja.",
+        peran: PENGELOLA,
+      },
+      {
+        teks: "Payroll bulanan: tombol \"Pratinjau slip\" di tiap baris menampilkan slip orang itu langsung di layar, dengan tombol Unduh PDF. Payroll November yang sudah telanjur dibuat perlu ditekan Hitung ulang supaya mengikuti cut-off (isian manual tidak hilang).",
+        peran: GAJI_STAF,
+      },
+      {
+        teks: "Slip gaji dan lampiran absensinya kini mencantumkan rentang tanggal periode yang dibayar.",
+      },
+    ],
+  },
+  {
     tanggal: "2026-11-02",
     judul: "Lokasi absen lebih andal, akses HRD untuk Finance",
     poin: [

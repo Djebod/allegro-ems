@@ -1,6 +1,7 @@
 "use client";
 
 import { ambilLogo, keDataUrl, rgb, unduh } from "@/lib/ekspor-rekap";
+import { teksPeriodeGaji } from "@/lib/periode-gaji";
 import { namaBulan } from "@/lib/rekap-kantor";
 import type { ItemPayrollBulanan, PayrollBulanan } from "@/types";
 
@@ -102,7 +103,7 @@ export async function eksporPayrollBulananExcel(opsi: {
   };
   tulis(1, "PT ALLEGRO GLOBAL CONSTRUCTION", { size: 16, bold: true, color: { argb: `FF${TEAL}` } });
   tulis(2, "Daftar Gaji Bulanan Staf Kantor", { size: 12, bold: true });
-  tulis(3, `Periode ${namaBulan(opsi.payroll.bulan)} · status ${NAMA_STATUS[opsi.payroll.status]}`, { size: 10 });
+  tulis(3, `Periode ${namaBulan(opsi.payroll.bulan)} (${teksPeriodeGaji(opsi.payroll.bulan)}) · status ${NAMA_STATUS[opsi.payroll.status]}`, { size: 10 });
   tulis(4, `Dicetak ${new Date().toLocaleString("id-ID")} oleh ${opsi.dibuatOleh}`, {
     size: 9,
     italic: true,
@@ -189,7 +190,7 @@ export async function eksporPayrollBulananPdf(opsi: {
   doc.text("Daftar Gaji Bulanan Staf Kantor", x, 19);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.text(`Periode ${namaBulan(opsi.payroll.bulan)} - status ${NAMA_STATUS[opsi.payroll.status]}`, x, 24);
+  doc.text(`Periode ${namaBulan(opsi.payroll.bulan)} (${teksPeriodeGaji(opsi.payroll.bulan)}) - status ${NAMA_STATUS[opsi.payroll.status]}`, x, 24);
   doc.setDrawColor(...rgb(KUNING));
   doc.setLineWidth(0.8);
   doc.line(tepi, 28, lebar - tepi, 28);

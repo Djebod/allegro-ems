@@ -154,6 +154,22 @@ export const BATAS_INGAT_KONTRAK_HARI = 90;
 export const TENOR_KASBON_BAWAAN = 1;
 
 /**
+ * Cut-off gaji staf kantor (permintaan client lewat Bang Syam, 30 Nov 2026):
+ * absensi untuk gaji satu bulan dihitung sampai tanggal ini, dan periode
+ * berikutnya mulai sehari sesudahnya. Gaji Desember = 27 Nov s.d. 26 Des.
+ * Dipakai rekap bulanan, payroll bulanan, dan slip - lihat lib/periode-gaji.ts.
+ */
+export const TANGGAL_CUT_OFF_GAJI = 26;
+
+/**
+ * Bulan gaji pertama yang memakai cut-off. Bulan-bulan sebelumnya tetap
+ * sebulan kalender penuh, supaya payroll yang sudah dibayar tidak berubah.
+ * Bulan ini sendiri adalah peralihan: dihitung dari tanggal 1 (bukan 27 bulan
+ * sebelumnya), karena bulan sebelumnya sudah dihitung sampai akhir bulan.
+ */
+export const BULAN_MULAI_CUT_OFF_GAJI = "2026-11";
+
+/**
  * Penanda tangan slip gaji, disalin dari form slip manual perusahaan.
  * Ubah di sini kalau orang atau jabatannya berganti.
  */

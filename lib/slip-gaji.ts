@@ -1,6 +1,7 @@
 "use client";
 
-import { ALAMAT_PERUSAHAAN, PENANDATANGAN_SLIP, STATUS_KEPEGAWAIAN } from "@/lib/constants";
+import { ALAMAT_PERUSAHAAN, BULAN_MULAI_CUT_OFF_GAJI, PENANDATANGAN_SLIP, STATUS_KEPEGAWAIAN } from "@/lib/constants";
+import { teksPeriodeGaji, teksRentangTanggal } from "@/lib/periode-gaji";
 import { ambilLogo, keDataUrl, rgb } from "@/lib/ekspor-rekap";
 import { namaBulan } from "@/lib/rekap-kantor";
 import { terbilang } from "@/lib/terbilang";
@@ -83,6 +84,19 @@ const tglPendek = (t: string) => {
 };
 const teksRentang = (r: RentangTanggal) => (r.hari === 1 ? tglPendek(r.dari) : `${tglPendek(r.dari)} - ${tglPendek(r.sampai)}`);
 
+/**
+ * Rentang tanggal absensi yang dibayar slip ini, untuk slip sejak cut-off
+ * tanggal 26 berlaku. Slip bulan-bulan sebelumnya sebulan kalender penuh,
+ * jadi tidak perlu keterangan dan bentuknya tetap seperti saat diterbitkan.
+ * Diambil dari lampiran yang tersimpan di slip, supaya slip yang sudah
+ * terbit tidak ikut berubah kalau kelak tanggal cut-off diganti.
+ */
+function rentangSlip(s: DataSlip): string {
+  if (s.bulan < BULAN_MULAI_CUT_OFF_GAJI) return "";
+  const h = s.lampiran?.harian;
+  return h?.length ? teksRentangTanggal(h[0].tanggal, h[h.length - 1].tanggal) : teksPeriodeGaji(s.bulan);
+}
+
 /* ------------------------------ kop ------------------------------ */
 
 function kop(doc: JsPDF, s: DataSlip, logoUrl: string | null, form: string, judulKanan: string, y0: number) {
@@ -162,6 +176,12 @@ function halamanAbsensi(doc: JsPDF, s: DataSlip, logoUrl: string | null, autoTab
   const L = doc.internal.pageSize.getWidth();
   const periode = namaBulan(s.bulan).toUpperCase();
   kop(doc, s, logoUrl, "FORM 1 (1-2)", `ABSENSI PER ${periode}`, 14);
+  const rentang = rentangSlip(s);
+  if (rentang) {
+    doc.setFontSize(7.5);
+    doc.setTextColor(...TINTA);
+    doc.text(`Periode ${rentang}`, L - 12, 36, { align: "right" });
+  }
 
   const lamp = s.lampiran;
   if (!lamp) {
@@ -236,6 +256,13 @@ function halamanGaji(doc: JsPDF, s: DataSlip, logoUrl: string | null, autoTable:
   doc.text("SLIP GAJI KARYAWAN", L / 2, 12, { align: "center" });
   doc.setFontSize(9.5);
   doc.text(`PER ${periode}`, L / 2, 17, { align: "center" });
+  const rentang = rentangSlip(s);
+  if (rentang) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    doc.text(`Periode absensi ${rentang}`, L / 2, 21, { align: "center" });
+    doc.setFont("helvetica", "bold");
+  }
   kop(doc, s, logoUrl, "FORM 1 (2-2)", "", 24);
 
   // ---- rincian gaji: label = qty x Rp. tarif /satuan = Rp. jumlah ----
@@ -469,8 +496,8 @@ function halamanGaji(doc: JsPDF, s: DataSlip, logoUrl: string | null, autoTable:
 }
 
 /** Satu PDF berisi satu atau banyak slip; tiap slip dua halaman. */
-export async function unduhSlipPdf(opsi: { slip: DataSlip[]; namaBerkas: string; draf: boolean }) {
-  if (!opsi.slip.length) throw new Error("Tidak ada slip untuk diunduh.");
+async function buatSlipPdf(opsi: { slip: DataSlip[]; namaBerkas: string; draf: boolean }) {
+  if (!opsi.slip.length) throw new Error("Tidak ada slip untuk ditampilkan.");
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default as unknown as AutoTable;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -487,7 +514,20 @@ export async function unduhSlipPdf(opsi: { slip: DataSlip[]; namaBerkas: string;
   });
 
   doc.setProperties({ title: opsi.namaBerkas, author: "PT Allegro Global Construction" });
-  doc.save(opsi.namaBerkas);
+  return doc;
+}
+
+export async function unduhSlipPdf(opsi: { slip: DataSlip[]; namaBerkas: string; draf: boolean }) {
+  (await buatSlipPdf(opsi)).save(opsi.namaBerkas);
+}
+
+/**
+ * Slip yang sama, tetapi untuk dilihat di layar dulu: mengembalikan alamat
+ * sementara (blob) yang bisa dipasang di iframe. Pemanggil wajib melepasnya
+ * dengan URL.revokeObjectURL saat pratinjau ditutup.
+ */
+export async function pratinjauSlipPdf(opsi: { slip: DataSlip[]; namaBerkas: string; draf: boolean }): Promise<string> {
+  return URL.createObjectURL((await buatSlipPdf(opsi)).output("blob"));
 }
 
 export function namaBerkasSlip(bulan: string, kode?: string) {
