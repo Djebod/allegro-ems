@@ -28,9 +28,30 @@ export interface HariKartu {
   telatMenit: number;
   pulangCepatMenit: number;
   jamKerja: number;
+  /** Tempat absen hari itu; lihat lokasiAbsenHari(). */
+  lokasi: string;
   keterangan: string;
   /** Baris merah: libur atau alpa. */
   merah: boolean;
+}
+
+/**
+ * Tempat absen satu hari, urut sesi. Tiap sesi mencari titik terdekatnya
+ * sendiri (masuk di kantor, pulang di proyek itu sah), jadi yang ditulis
+ * adalah perpindahannya: titik yang sama berturut-turut cukup sekali.
+ */
+export function lokasiAbsenHari(a: AbsenKantor): string {
+  const urut: string[] = [];
+  for (const ev of [a.masuk, a.istirahat, a.selesaiIstirahat, a.pulang]) {
+    if (!ev?.kantorNama) continue;
+    const nama = `${ev.jenisTitik === "PROYEK" ? "Proyek " : ""}${ev.kantorNama}`;
+    const jarak = ev.location?.distanceFromProjectMeter;
+    const teks = ev.diLuarRadius
+      ? `Luar jangkauan (${typeof jarak === "number" ? `${jarak} m dari ` : "terdekat "}${nama})`
+      : nama;
+    if (urut[urut.length - 1] !== teks) urut.push(teks);
+  }
+  return urut.join(" → ");
 }
 
 export interface KartuAbsen {
@@ -102,6 +123,7 @@ export function susunKartuAbsen(opsi: {
       telatMenit: dinilai ? a!.terlambatMenit || 0 : 0,
       pulangCepatMenit: pulangCepat,
       jamKerja: a?.workHours || 0,
+      lokasi: a ? lokasiAbsenHari(a) : "",
       keterangan: h.keterangan,
       merah: h.merah,
     };

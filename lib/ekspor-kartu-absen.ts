@@ -36,10 +36,11 @@ const RINGKAS: { judul: string; ambil: (k: KartuAbsen) => number }[] = [
 
 const HARIAN = [
   "Tgl", "Hari", "Masuk", "Istirahat", "Selesai istirahat", "Pulang",
-  "Lembur mulai", "Lembur selesai", "Telat (menit)", "Plg cepat (menit)", "Jam kerja", "Keterangan",
+  "Lembur mulai", "Lembur selesai", "Telat (menit)", "Plg cepat (menit)", "Jam kerja", "Lokasi absen", "Keterangan",
 ];
-const LEBAR = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 40];
+const LEBAR = [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 30, 36];
 const N = HARIAN.length;
+const KOL_LOKASI = N - 1;
 
 /** Nama lembar Excel: maksimal 31 huruf, tanpa \ / ? * [ ] :, dan tidak boleh kembar. */
 export function namaLembar(nama: string, kode: string, terpakai: Set<string>): string {
@@ -169,14 +170,19 @@ export async function eksporKartuAbsenExcel(opsi: { kartu: KartuAbsen[]; dibuatO
         h.telatMenit || "",
         h.pulangCepatMenit || "",
         h.jamKerja || "",
+        h.lokasi,
         h.keterangan,
       ]);
       row.eachCell({ includeEmpty: true }, (sel, kol) => {
         if (kol > N) return;
+        const teks = kol >= KOL_LOKASI;
         sel.font = { size: 9, bold: h.merah, color: { argb: h.merah ? MERAH : "FF1B2B33" } };
-        sel.alignment = { vertical: "middle", horizontal: kol === 2 || kol === N ? "left" : "center", wrapText: kol === N };
+        sel.alignment = { vertical: "middle", horizontal: kol === 2 || teks ? "left" : "center", wrapText: teks };
         bingkai(sel);
       });
+      if (!h.merah && h.lokasi.includes("Luar jangkauan")) {
+        row.getCell(KOL_LOKASI).font = { size: 9, bold: true, color: { argb: JINGGA } };
+      }
       // Seperti lembar mesin lama: jam masuk yang telat dan jam pulang yang
       // terlalu cepat diberi warna supaya langsung terlihat.
       if (h.telatMenit > 0) {
@@ -190,7 +196,7 @@ export async function eksporKartuAbsenExcel(opsi: { kartu: KartuAbsen[]; dibuatO
       row.getCell(11).numFmt = "0.00";
     });
 
-    const total = ws.addRow(["", "JUMLAH", "", "", "", "", "", "", k.ringkas.telatMenit, k.ringkas.pulangCepatMenit, k.ringkas.jamKerja, ""]);
+    const total = ws.addRow(["", "JUMLAH", "", "", "", "", "", "", k.ringkas.telatMenit, k.ringkas.pulangCepatMenit, k.ringkas.jamKerja, "", ""]);
     total.eachCell({ includeEmpty: true }, (sel, kol) => {
       if (kol > N) return;
       sel.font = { size: 9, bold: true };
@@ -203,10 +209,10 @@ export async function eksporKartuAbsenExcel(opsi: { kartu: KartuAbsen[]; dibuatO
     const catatan = total.number + 2;
     ws.mergeCells(catatan, 1, catatan, N);
     ws.getCell(catatan, 1).value =
-      "Jam yang tampil adalah jam sesudah koreksi (bila ada). Telat dihitung sesudah toleransi jadwal masuk. Lembur mulai/selesai = pengajuan lembur yang sudah disetujui. Baris merah = hari libur atau alpa.";
+      "Jam yang tampil adalah jam sesudah koreksi (bila ada). Telat dihitung sesudah toleransi jadwal masuk. Lembur mulai/selesai = pengajuan lembur yang sudah disetujui. Lokasi absen = kantor atau proyek terdekat saat absen; tanda panah berarti berpindah tempat di hari itu. Baris merah = hari libur atau alpa.";
     ws.getCell(catatan, 1).font = { size: 8, italic: true, color: { argb: "FF61727A" } };
     ws.getCell(catatan, 1).alignment = { wrapText: true, vertical: "top" };
-    ws.getRow(catatan).height = 24;
+    ws.getRow(catatan).height = 36;
   }
 
   const isi = await wb.xlsx.writeBuffer();

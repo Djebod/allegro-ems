@@ -2,7 +2,7 @@ import { BULAN_MULAI_CUT_OFF_GAJI, TANGGAL_CUT_OFF_GAJI } from "@/lib/constants"
 import { bulanGajiUntuk, periodeGaji, tanggalPembagiUpah, tanggalPeriodeGaji, teksPeriodeGaji } from "@/lib/periode-gaji";
 import { hariKerjaBulan } from "@/lib/payroll-bulanan";
 import { hitungRekap } from "@/lib/rekap-kantor";
-import { susunKartuAbsen } from "@/lib/kartu-absen";
+import { lokasiAbsenHari, susunKartuAbsen } from "@/lib/kartu-absen";
 import type { AbsenKantor, Employee, PengajuanLembur } from "@/types";
 
 let lolos = 0, gagal = 0;
@@ -110,8 +110,21 @@ cek("satu baris per tanggal periode", kartu.harian.length, 26);
 cek("identitas", [kartu.nama, kartu.employeeId, kartu.divisi, kartu.periode], ["Andi", "A", "Admin", "1 Nov s.d. 26 Nov 2026"]);
 cek("empat sesi dalam jam WIB", kartu.harian[1], {
   tanggal: "2026-11-02", hari: "Senin", masuk: "08:00", istirahat: "12:00", selesaiIstirahat: "13:00", pulang: "17:00",
-  lemburMulai: "", lemburSelesai: "", telatMenit: 0, pulangCepatMenit: 0, jamKerja: 8, keterangan: "", merah: false,
+  lemburMulai: "", lemburSelesai: "", telatMenit: 0, pulangCepatMenit: 0, jamKerja: 8, lokasi: "", keterangan: "", merah: false,
 });
+
+const sesi = (nama: string, lain: Record<string, unknown> = {}) =>
+  ({ waktu: "2026-11-02T01:00:00.000Z", kantorNama: nama, diLuarRadius: false, location: { distanceFromProjectMeter: 20 }, ...lain }) as unknown as AbsenKantor["masuk"];
+cek("lokasi sama sepanjang hari ditulis sekali",
+  lokasiAbsenHari(absen("2026-11-02", { masuk: sesi("Kantor Jakarta"), istirahat: sesi("Kantor Jakarta"), pulang: sesi("Kantor Jakarta") })),
+  "Kantor Jakarta");
+cek("masuk di kantor, pulang di proyek",
+  lokasiAbsenHari(absen("2026-11-02", { masuk: sesi("Kantor Jakarta"), pulang: sesi("Ruko Alam Sutera", { jenisTitik: "PROYEK" }) })),
+  "Kantor Jakarta → Proyek Ruko Alam Sutera");
+cek("di luar jangkauan disebut berikut jaraknya",
+  lokasiAbsenHari(absen("2026-11-02", { masuk: sesi("Kantor Jakarta", { diLuarRadius: true, location: { distanceFromProjectMeter: 1250 } }), pulang: sesi("Kantor Jakarta") })),
+  "Luar jangkauan (1250 m dari Kantor Jakarta) → Kantor Jakarta");
+cek("catatan tanpa nama titik tidak membuat galat", lokasiAbsenHari(absen("2026-11-02")), "");
 cek("jam koreksi dipakai, telat dicatat", [kartu.harian[2].masuk, kartu.harian[2].telatMenit], ["09:23", 83]);
 cek("jam lembur yang disetujui", [kartu.harian[2].lemburMulai, kartu.harian[2].lemburSelesai], ["17:00", "19:30"]);
 cek("pulang cepat", [kartu.harian[3].pulang, kartu.harian[3].pulangCepatMenit], ["15:08", 112]);

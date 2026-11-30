@@ -43,6 +43,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: PENGELOLA,
       },
       {
+        teks: "Excel absensi per karyawan kini punya kolom \"Lokasi absen\": nama kantor atau proyek tempat orang itu absen tiap tanggal. Bila berpindah tempat di hari yang sama ditulis dengan tanda panah, dan absen di luar jangkauan ditulis berikut jaraknya.",
+        peran: PENGELOLA,
+      },
+      {
         teks: "Payroll bulanan: tombol \"Pratinjau slip\" di tiap baris menampilkan slip orang itu langsung di layar, dengan tombol Unduh PDF. Payroll November yang sudah telanjur dibuat perlu ditekan Hitung ulang supaya mengikuti cut-off (isian manual tidak hilang).",
         peran: GAJI_STAF,
       },
