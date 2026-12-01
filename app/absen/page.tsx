@@ -11,7 +11,7 @@ import { Field, Pesan } from "@/components/Field";
 import { jenisPekerja } from "@/lib/karyawan";
 import { useAuth } from "@/lib/auth";
 import { dbClient } from "@/lib/firebase";
-import { ambilAbsenHariIni, catatAbsenKantor, semuaKantor } from "@/lib/data-kantor";
+import { ambilAbsenHariIni, ambilAbsenKemarinTerbuka, catatAbsenKantor, semuaKantor } from "@/lib/data-kantor";
 import {
   cariTitikTerdekat,
   hitungKantor,
@@ -66,6 +66,13 @@ function Isi() {
   /** Proyek tambahan yang dicentang Admin. Masuk di proyek A, pulang di proyek B sama-sama sah. */
   const [proyekTambahan, setProyekTambahan] = useState<Project[]>([]);
   const [absen, setAbsen] = useState<AbsenKantor | null>(null);
+  /**
+   * Catatan kemarin yang sudah masuk tapi belum pulang, hanya sebelum
+   * BATAS_PULANG_KEMARIN_JAM WIB (pulang lewat tengah malam, 1 Des 2026).
+   */
+  const [kemarin, setKemarin] = useState<AbsenKantor | null>(null);
+  /** Absen yang sedang diantre adalah absen pulang untuk catatan kemarin. */
+  const [antreanKemarin, setAntreanKemarin] = useState(false);
   const [memuat, setMemuat] = useState(true);
   const [salah, setSalah] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
@@ -90,14 +97,18 @@ function Isi() {
     // proyek tambahan yang dicentang Admin. Dibaca serentak supaya tidak
     // menunggu satu per satu.
     const idTambahan = (data?.lokasiAbsenProyekIds || []).filter((id) => id !== data?.currentProjectId);
-    const [utama, tambahan, absenHariIni] = await Promise.all([
+    const [utama, tambahan, absenHariIni, absenKemarin] = await Promise.all([
       data?.currentProjectId ? ambilProyek(data.currentProjectId).catch(() => null) : Promise.resolve(null),
       Promise.all(idTambahan.map((id) => ambilProyek(id).catch(() => null))),
       ambilAbsenHariIni(employeeId, tanggal),
+      // Jam perangkat cukup untuk menampilkan tombolnya; batas jamnya
+      // diperiksa lagi dengan jam server saat menyimpan dan di rules.
+      ambilAbsenKemarinTerbuka(employeeId, new Date()).catch(() => null),
     ]);
     setProyek(utama);
     setProyekTambahan(tambahan.filter((p): p is Project => p !== null));
     setAbsen(absenHariIni);
+    setKemarin(absenKemarin);
   }, [employeeId, tanggal]);
 
   useEffect(() => {
@@ -134,13 +145,14 @@ function Isi() {
     }
   }
 
-  async function mulai(jenis: JenisAbsenKantor) {
+  async function mulai(jenis: JenisAbsenKantor, untukKemarin = false) {
     setSalah(null);
     setPesan(null);
+    const sasaran = untukKemarin ? kemarin : absen;
     if (
       jenis === "pulang" &&
-      absen?.istirahat &&
-      !absen?.selesaiIstirahat &&
+      sasaran?.istirahat &&
+      !sasaran?.selesaiIstirahat &&
       !window.confirm("Anda belum absen selesai istirahat. Tetap absen pulang? Admin akan menentukan jam selesai istirahatnya.")
     )
       return;
@@ -158,23 +170,35 @@ function Isi() {
         `Anda berada ${hasil.jarakMeter} meter dari ${sebutan} ${hasil.titik.nama}, di luar radius ${hasil.titik.radiusMeter} meter. Isi alasannya dulu di kolom bawah.`
       );
     }
+    setAntreanKemarin(untukKemarin);
     setAntrean(jenis);
   }
 
-  /** Membaca ulang absen hari ini. Kalau koneksi masih tersangkut, tampilan lama dibiarkan. */
+  /** Membaca ulang absen hari ini (dan kemarin). Kalau koneksi masih tersangkut, tampilan lama dibiarkan. */
   async function segarkanAbsen() {
     try {
-      setAbsen(await denganBatasWaktu(ambilAbsenHariIni(employeeId, tanggal), BATAS_SIMPAN_FIRESTORE_MS, ""));
+      const [hariIni, absenKemarin] = await denganBatasWaktu(
+        Promise.all([ambilAbsenHariIni(employeeId, tanggal), ambilAbsenKemarinTerbuka(employeeId, new Date())]),
+        BATAS_SIMPAN_FIRESTORE_MS,
+        ""
+      );
+      setAbsen(hariIni);
+      setKemarin(absenKemarin);
     } catch {
       // Dibiarkan: pemakai bisa menekan muat ulang sendiri.
     }
+  }
+
+  function tutupKamera() {
+    setAntrean(null);
+    setAntreanKemarin(false);
   }
 
   async function simpanFoto(file: File) {
     if (!antrean || !karyawan || !titik || !terdekat?.titik) {
       // Dulu diam saja, dan spinner kamera menyala selamanya tanpa ada
       // proses apa pun. Sekarang kamera ditutup dan sebabnya disebutkan.
-      setAntrean(null);
+      tutupKamera();
       setSalah("Data lokasi belum siap. Tekan tombol absen lagi.");
       return;
     }
@@ -182,6 +206,7 @@ function Isi() {
     setSalah(null);
     setTahap(TEKS_TAHAP.memproses);
     const jenisTercatat = antrean;
+    const untukKemarin = antreanKemarin;
     try {
       const foto = await unggahFoto(file, `${FOLDER}/${tanggal}`, (t) => setTahap(TEKS_TAHAP[t]));
       setTahap("Menyimpan absen…");
@@ -198,19 +223,24 @@ function Isi() {
           jenisTitik: terdekat.titik.jenis,
           diLuarRadius: !terdekat.diDalamRadius,
           alasan,
+          untukKemarin,
         }),
         BATAS_SIMPAN_FIRESTORE_MS,
         "Koneksi ke server lambat. Foto sudah terkirim, tetapi absennya belum terkonfirmasi. Periksa sinyal, lalu muat ulang halaman ini untuk melihat apakah absen sudah tercatat. Kalau belum, ambil foto lagi."
       );
       // Tutup kamera langsung setelah simpan berhasil
-      setAntrean(null);
+      tutupKamera();
       setAlasan("");
-      setPesan(PESAN_BERHASIL[jenisTercatat]);
+      setPesan(
+        untukKemarin
+          ? `Absen pulang untuk ${kemarin?.date || "kemarin"} tercatat. Terima kasih.`
+          : PESAN_BERHASIL[jenisTercatat]
+      );
       // Cukup perbarui data absen hari ini, tidak perlu membaca ulang seluruh kantor dan proyek
       await segarkanAbsen();
     } catch (e) {
       setSalah(e instanceof Error ? e.message : "Absen gagal disimpan.");
-      setAntrean(null);
+      tutupKamera();
       // Tulisan yang lewat batas waktu mungkin tetap sampai ke server
       // beberapa saat kemudian; coba perlihatkan keadaan terbaru.
       if (e instanceof GalatBatasWaktu) await segarkanAbsen();
@@ -375,6 +405,24 @@ function Isi() {
         </div>
       )}
 
+      {kemarin && (
+        <div className="mt-4 kartu border-amber-300 bg-amber-50">
+          <p className="font-semibold text-ink">Belum absen pulang untuk {kemarin.date}</p>
+          <p className="mt-1 text-sm text-muted">
+            Masuk {jamDari(kemarin.masuk?.waktu)}, belum ada jam pulang. Kalau Anda baru pulang dari kerja kemarin
+            (lewat tengah malam), absen pulangnya di sini. Hanya bisa sampai jam 06.00; lewat dari itu minta Admin
+            mengoreksi.
+          </p>
+          <button
+            className="btn-lapangan mt-3"
+            disabled={mencari || mengirim}
+            onClick={() => mulai("pulang", true)}
+          >
+            {mencari && antreanKemarin ? "Mengambil lokasi…" : `Absen pulang untuk ${kemarin.date}`}
+          </button>
+        </div>
+      )}
+
       <div className="mt-4 space-y-3">
         {utama ? (
           <>
@@ -420,9 +468,13 @@ function Isi() {
       <KameraBelakang
         terbuka={Boolean(antrean)}
         arah="depan"
-        judul={antrean ? `Swafoto ${NAMA_SESI[antrean].toLowerCase()}` : ""}
+        judul={
+          antrean
+            ? `Swafoto ${NAMA_SESI[antrean].toLowerCase()}${antreanKemarin && kemarin ? ` untuk ${kemarin.date}` : ""}`
+            : ""
+        }
         onFoto={simpanFoto}
-        onBatal={() => setAntrean(null)}
+        onBatal={tutupKamera}
         memproses={mengirim}
         tahap={tahap}
       />

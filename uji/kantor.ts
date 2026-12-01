@@ -57,6 +57,17 @@ h = hitungKantor({ masuk: "08:00", pulang: "12:00", jadwalMasuk: "08:00", jadwal
 cek("Sabtu empat jam, tanpa potongan", h.workHours, 4);
 cek("tidak dianggap pulang cepat", h.pulangCepatMenit, 0);
 
+console.log("\n== Pulang lewat tengah malam (1 Des 2026) ==");
+h = hitungKantor({ masuk: "08:00", pulang: "01:30", ...jadwal });
+cek("masuk 08.00, pulang 01.30 = 17,5 jam kotor dipotong istirahat", h.workHours, 16.5);
+cek("lewat tengah malam bukan pulang cepat", h.pulangCepatMenit, 0);
+cek("status selesai", h.status, "SELESAI");
+h = hitungKantor({ masuk: "08:00", istirahat: "12:00", selesaiIstirahat: "13:00", pulang: "00:00", ...jadwal });
+cek("pulang tepat 00.00 = 16 jam kotor", h.workHours, 15);
+h = hitungKantor({ masuk: "08:00", pulang: "23:59", ...jadwal });
+cek("23.59 masih hari yang sama", h.workHours, 14.98);
+cek("pulang 13.00 tetap pulang cepat (bukan lewat malam)", hitungKantor({ masuk: "08:00", pulang: "13:00", ...jadwal }).pulangCepatMenit, 240);
+
 console.log("\n== Batas 8 jam ==");
 cek("10 jam dibayar 8", jamDibayar(10), 8);
 cek("6 jam dibayar 6", jamDibayar(6), 6);

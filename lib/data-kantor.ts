@@ -19,6 +19,7 @@ import { hariSabtu, jadwalUntuk } from "@/lib/jadwal";
 import { jamServer, selisihJamPerangkatDetik } from "@/lib/jam-server";
 import { tanggalWIB } from "@/lib/absensi";
 import { rapikanKode } from "@/lib/data";
+import { BATAS_PULANG_KEMARIN_JAM } from "@/lib/constants";
 import type {
   AbsenKantor,
   Employee,
@@ -114,6 +115,27 @@ export async function ambilAbsenHariIni(
   return snap.exists() ? { id: snap.id, ...(snap.data() as Omit<AbsenKantor, "id">) } : null;
 }
 
+/**
+ * Tanggal kemarin (WIB) bila sekarang masih sebelum BATAS_PULANG_KEMARIN_JAM
+ * WIB; null bila sudah lewat. Dipakai untuk absen pulang lewat tengah malam.
+ */
+export function tanggalPulangKemarin(kini: Date): string | null {
+  const jamWIBKini = (kini.getUTCHours() + 7) % 24;
+  if (jamWIBKini >= BATAS_PULANG_KEMARIN_JAM) return null;
+  return tanggalWIB(new Date(kini.getTime() - 24 * 60 * 60 * 1000));
+}
+
+/**
+ * Catatan kemarin yang sudah absen masuk tetapi belum pulang, selama masih
+ * di dalam batas jam. Tanpa itu, null.
+ */
+export async function ambilAbsenKemarinTerbuka(employeeId: string, kini: Date): Promise<AbsenKantor | null> {
+  const kemarin = tanggalPulangKemarin(kini);
+  if (!kemarin) return null;
+  const absen = await ambilAbsenHariIni(employeeId, kemarin);
+  return absen?.masuk && !absen.pulang ? absen : null;
+}
+
 export type JenisAbsenKantor = "masuk" | "istirahat" | "selesaiIstirahat" | "pulang";
 
 const PESAN_SUDAH: Record<JenisAbsenKantor, string> = {
@@ -141,16 +163,33 @@ export async function catatAbsenKantor(opsi: {
   jenisTitik?: "KANTOR" | "PROYEK";
   diLuarRadius: boolean;
   alasan: string;
+  /**
+   * Absen pulang untuk catatan kemarin (pulang lewat tengah malam). Hanya
+   * untuk jenis "pulang", sebelum BATAS_PULANG_KEMARIN_JAM WIB.
+   */
+  untukKemarin?: boolean;
 }) {
   if (opsi.diLuarRadius && !opsi.alasan.trim()) {
     throw new Error("Absen dari luar jangkauan wajib disertai alasan.");
+  }
+  if (opsi.untukKemarin && opsi.jenis !== "pulang") {
+    throw new Error("Untuk catatan kemarin hanya absen pulang yang bisa dicatat.");
   }
 
   // Jam dan tanggal diambil dari server, bukan perangkat: jam HP/laptop bisa
   // disetel mundur lalu absen pulang tercatat lebih awal (terjadi 9 Okt 2026).
   const jamKini = await jamServer();
   const sekarang = jamKini.toISOString();
-  const tanggal = tanggalWIB(jamKini);
+  let tanggal = tanggalWIB(jamKini);
+  if (opsi.untukKemarin) {
+    const kemarin = tanggalPulangKemarin(jamKini);
+    if (!kemarin) {
+      throw new Error(
+        `Absen pulang untuk kemarin hanya sampai jam ${String(BATAS_PULANG_KEMARIN_JAM).padStart(2, "0")}.00. Minta Admin mengoreksi jam pulangnya.`
+      );
+    }
+    tanggal = kemarin;
+  }
 
   const db = dbClient();
   const id = idAbsenKantor(opsi.karyawan.id, tanggal);

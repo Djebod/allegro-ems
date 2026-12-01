@@ -44,6 +44,15 @@ export const MIN_OVERTIME_HOURS = 1;
  */
 export const BATAS_AJUKAN_LEMBUR_HARI = 1;
 
+/**
+ * Absen pulang lewat tengah malam (Bang Syam, 1 Des 2026): sebelum jam ini
+ * (WIB), catatan kemarin yang sudah masuk tapi belum pulang masih boleh
+ * diabsen pulang oleh pemiliknya. Lewat jam ini harus lewat koreksi Admin.
+ * Angka yang sama ditanam di firestore.rules (pulangKemarinMasihBoleh);
+ * kalau diubah di sini, ubah juga di sana.
+ */
+export const BATAS_PULANG_KEMARIN_JAM = 6;
+
 /** Lembur yang diajukan tidak boleh lebih panjang dari ini dalam sehari (jam). */
 export const MAKS_JAM_LEMBUR_SEHARI = 12;
 

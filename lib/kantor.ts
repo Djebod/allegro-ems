@@ -68,7 +68,12 @@ export function hitungKantor(opsi: {
     return { workHours: 0, terlambatMenit, pulangCepatMenit: 0, ...infoIstirahat, status: "HADIR" };
   }
 
-  const kotor = Math.max(0, keMenit(opsi.pulang) - keMenit(opsi.masuk));
+  // Jam pulang lebih kecil dari jam masuk = pulang lewat tengah malam
+  // (1 Des 2026), misalnya masuk 08.00, pulang 01.30 keesokan harinya.
+  // Sama seperti pengakuan lembur 22.00-01.00 di lib/lembur.ts.
+  const lewatMalam = pulangLewatTengahMalam(opsi.masuk, opsi.pulang);
+  const menitPulang = keMenit(opsi.pulang) + (lewatMalam ? 24 * 60 : 0);
+  const kotor = Math.max(0, menitPulang - keMenit(opsi.masuk));
   const potong =
     opsi.istirahat && opsi.selesaiIstirahat
       ? istirahatMenit
@@ -82,10 +87,15 @@ export function hitungKantor(opsi: {
   return {
     workHours,
     terlambatMenit,
-    pulangCepatMenit: Math.max(0, keMenit(opsi.jadwalPulang) - keMenit(opsi.pulang)),
+    pulangCepatMenit: lewatMalam ? 0 : Math.max(0, keMenit(opsi.jadwalPulang) - keMenit(opsi.pulang)),
     ...infoIstirahat,
     status: "SELESAI",
   };
+}
+
+/** Pulang di hari berikutnya: jam pulang "HH:MM" lebih kecil dari jam masuk. */
+export function pulangLewatTengahMalam(masuk: string | null, pulang: string | null): boolean {
+  return !!masuk && !!pulang && keMenit(pulang) < keMenit(masuk);
 }
 
 /** Jam reguler yang dibayar, dibatasi 8 jam sehari. */

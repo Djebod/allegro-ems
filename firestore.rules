@@ -547,6 +547,21 @@ service cloud.firestore {
     }
 
     /**
+     * Pulang lewat tengah malam (1 Des 2026): tanggal "YYYY-MM-DD" ini adalah
+     * kemarin menurut WIB, dan sekarang masih sebelum jam 06.00 WIB.
+     * Angka 6 sama dengan BATAS_PULANG_KEMARIN_JAM di lib/constants.ts.
+     */
+    function pulangKemarinMasihBoleh(tanggal) {
+      let t = jamServerWIB();
+      let k = t - duration.value(1, 'd');
+      return t.hours() < 6
+        && tanggal is string && tanggal.size() == 10
+        && int(tanggal[0:4]) == k.year()
+        && angkaDuaDigit(tanggal[5:7]) == k.month()
+        && angkaDuaDigit(tanggal[8:10]) == k.day();
+    }
+
+    /**
      * Teks ISO UTC "YYYY-MM-DDTHH:MM:SS.sssZ" tidak lebih dari 5 menit dari
      * jam server. Toleransinya untuk jeda antara pengambilan jam server dan
      * tiba-nya tulisan ini, bukan untuk jam perangkat. Tepat di pergantian
@@ -1581,7 +1596,17 @@ service cloud.firestore {
           urusAbsenKantor()
           || (
             resource.data.employeeId == karyawanSaya()
-            && tanggalHariIniWIB(resource.data.date)
+            && (
+              tanggalHariIniWIB(resource.data.date)
+              // Catatan kemarin: hanya menambah jam pulang, sebelum 06.00 WIB,
+              // dan hanya bila kemarin sudah masuk. Istirahat tidak bisa ditambah.
+              || (pulangKemarinMasihBoleh(resource.data.date)
+                  && resource.data.get('masuk', null) != null
+                  && resource.data.get('pulang', null) == null
+                  && request.resource.data.get('pulang', null) != null
+                  && request.resource.data.get('istirahat', null) == resource.data.get('istirahat', null)
+                  && request.resource.data.get('selesaiIstirahat', null) == resource.data.get('selesaiIstirahat', null))
+            )
             && request.resource.data.isOverridden == resource.data.isOverridden
             && request.resource.data.koreksiMasuk == resource.data.koreksiMasuk
             && request.resource.data.koreksiPulang == resource.data.koreksiPulang
