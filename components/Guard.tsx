@@ -1,9 +1,20 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth, berandaUntuk } from "@/lib/auth";
-import type { Role } from "@/types";
+import { alamatDimatikan } from "@/lib/menu";
+import type { Role, RoleOrPending } from "@/types";
+
+/**
+ * Beranda tujuan bila halaman ditolak. Kalau beranda bawaan perannya
+ * sendiri dimatikan lewat Hak akses (mis. Absen tim untuk mandor),
+ * pindah ke /beranda supaya tidak berputar di halaman yang sama.
+ */
+function tujuanPulang(role: RoleOrPending | null, aksesMati?: string[]): string {
+  const t = berandaUntuk(role);
+  return alamatDimatikan(t, aksesMati) ? "/beranda" : t;
+}
 
 /**
  * Pagar halaman di sisi tampilan. Ini HANYA untuk kenyamanan pengguna.
@@ -18,6 +29,7 @@ export default function Guard({
 }) {
   const { user, profile, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname() || "";
 
   useEffect(() => {
     if (loading) return;
@@ -28,9 +40,14 @@ export default function Guard({
     const role = profile?.role ?? null;
     const aktif = profile?.status === "ACTIVE";
     if (!aktif || !role || role === "PENDING" || !izinkan.includes(role)) {
-      router.replace(berandaUntuk(aktif ? role : "PENDING"));
+      router.replace(tujuanPulang(aktif ? role : "PENDING", profile?.aksesMati));
+      return;
     }
-  }, [loading, user, profile, izinkan, router]);
+    // Menu halaman ini dimatikan untuk orang ini lewat Hak akses
+    if (alamatDimatikan(pathname, profile?.aksesMati)) {
+      router.replace(tujuanPulang(role, profile?.aksesMati));
+    }
+  }, [loading, user, profile, izinkan, router, pathname]);
 
   if (loading || !profile) {
     return (
@@ -44,6 +61,7 @@ export default function Guard({
   if (profile.status !== "ACTIVE" || role === "PENDING" || !izinkan.includes(role)) {
     return null;
   }
+  if (alamatDimatikan(pathname, profile.aksesMati)) return null;
 
   return <>{children}</>;
 }

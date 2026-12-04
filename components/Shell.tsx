@@ -147,7 +147,7 @@ const TEMA_BLOK: Record<
 function MenuSamping({ onPilih }: { onPilih?: () => void }) {
   const { profile, keluar } = useAuth();
   const pathname = usePathname() || "";
-  const grup = useMemo(() => menuUntuk(profile?.role), [profile?.role]);
+  const grup = useMemo(() => menuUntuk(profile?.role, profile?.aksesMati), [profile?.role, profile?.aksesMati]);
 
   // Status buka/tutup sub menu per blok fungsi
   const [bukaGrup, setBukaGrup] = useState<Record<string, boolean>>(() => {

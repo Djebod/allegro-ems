@@ -27,6 +27,10 @@ export interface AppUser {
   projectIds: string[];
   sectionIds: string[];
   status: UserStatus;
+  /** Href menu yang dimatikan dari bawaan peran (lib/menu.ts). Kosong = bawaan. */
+  aksesMati?: string[];
+  /** Id dokumen logHakAkses terakhir; rules mewajibkannya tiap aksesMati berubah. */
+  aksesLogId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
   lastLoginAt?: unknown;

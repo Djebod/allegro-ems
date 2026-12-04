@@ -95,6 +95,8 @@ export const MENU: GrupMenu[] = [
     item: [
       { label: "Proyek dan section", href: "/admin/proyek", peran: ["ADMIN"] },
       { label: "Pengguna dan peran", href: "/admin/users", peran: ["ADMIN"] },
+      // Hak akses per orang (5 Des 2026): mematikan menu tertentu dari bawaan perannya.
+      { label: "Hak akses", href: "/admin/hak-akses", peran: ["ADMIN"] },
     ],
   },
   {
@@ -105,18 +107,85 @@ export const MENU: GrupMenu[] = [
   },
 ];
 
-/** Menu yang boleh dilihat satu peran. Grup yang kosong dibuang. */
-export function menuUntuk(role: RoleOrPending | null | undefined): GrupMenu[] {
+/* =========================================================
+   HAK AKSES PER ORANG (5 Des 2026, pola dari Fortress)
+   ---------------------------------------------------------
+   users/{uid}.aksesMati = daftar href menu yang DIMATIKAN dari bawaan
+   perannya. Kosong / tidak ada = persis bawaan peran, jadi akun lama
+   tidak berubah apa pun. Tahap 1 hanya bisa MENGURANGI: menyalakan menu
+   di luar peran belum bisa, karena rules Firestore masih membaca peran.
+   Menyembunyikan menu tetap soal tampilan; penjagaan data di rules.
+========================================================= */
+
+/** Menu yang selalu mengikuti peran, supaya tidak ada yang terkunci di luar. */
+export const AKSES_TERKUNCI = ["/beranda", "/catatan-update", "/admin/users", "/admin/hak-akses"];
+
+/** Sama dengan batas di rules (aksesMati.size() <= 60). */
+export const BATAS_AKSES_MATI = 60;
+
+/** Bersihkan isian aksesMati: hanya href menu yang dikenal, tanpa yang terkunci, urut, unik. */
+export function normalAksesMati(x: unknown): string[] {
+  if (!Array.isArray(x)) return [];
+  const dikenal = new Set(MENU.flatMap((g) => g.item.map((i) => i.href)));
+  const hasil = new Set<string>();
+  x.forEach((k) => {
+    const h = String(k || "").trim();
+    if (dikenal.has(h) && !AKSES_TERKUNCI.includes(h)) hasil.add(h);
+  });
+  return Array.from(hasil).sort().slice(0, BATAS_AKSES_MATI);
+}
+
+function menuMati(href: string, aksesMati?: string[] | null): boolean {
+  return !AKSES_TERKUNCI.includes(href) && !!aksesMati && aksesMati.includes(href);
+}
+
+/** Menu bawaan sebuah peran (sebelum dikurangi hak akses per orang). */
+export function menuBawaanPeran(role: RoleOrPending | null | undefined): GrupMenu[] {
   if (!role || role === "PENDING") return [];
   return MENU.map((g) => ({ ...g, item: g.item.filter((i) => i.peran.includes(role)) })).filter(
     (g) => g.item.length > 0
   );
 }
 
+/** Menu yang boleh dilihat satu orang: bawaan perannya dikurangi yang dimatikan. Grup kosong dibuang. */
+export function menuUntuk(role: RoleOrPending | null | undefined, aksesMati?: string[] | null): GrupMenu[] {
+  return menuBawaanPeran(role)
+    .map((g) => ({ ...g, item: g.item.filter((i) => !menuMati(i.href, aksesMati)) }))
+    .filter((g) => g.item.length > 0);
+}
+
 /** Dipakai kotak "Perlu tindakan": tautan hanya dipasang kalau halamannya boleh dibuka. */
-export function bolehBuka(role: RoleOrPending | null | undefined, href: string): boolean {
+export function bolehBuka(
+  role: RoleOrPending | null | undefined,
+  href: string,
+  aksesMati?: string[] | null
+): boolean {
   if (!role || role === "PENDING") return false;
+  if (menuMati(href, aksesMati)) return false;
   return MENU.some((g) => g.item.some((i) => i.href === href && i.peran.includes(role)));
+}
+
+/** Menu pemilik sebuah alamat halaman (yang paling spesifik), atau null. */
+export function menuDariAlamat(pathname: string): string | null {
+  let terbaik: string | null = null;
+  MENU.forEach((g) =>
+    g.item.forEach((i) => {
+      if (menuAktif(pathname, i.href) && (!terbaik || i.href.length > terbaik.length)) terbaik = i.href;
+    })
+  );
+  return terbaik;
+}
+
+/** Apakah halaman di alamat ini dimatikan untuk orang tersebut. */
+export function alamatDimatikan(pathname: string, aksesMati?: string[] | null): boolean {
+  const h = menuDariAlamat(pathname);
+  return !!h && menuMati(h, aksesMati);
+}
+
+/** Label menu untuk log dan tampilan, mis. "Keuangan › Kasbon". */
+export function labelMenu(href: string): string {
+  for (const g of MENU) for (const i of g.item) if (i.href === href) return `${g.judul} › ${i.label}`;
+  return href;
 }
 
 /** Menu yang sedang aktif: cocok persis, atau halaman turunannya. */

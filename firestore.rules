@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 8 — ditulis 3 Nov 2026 pukul 09.00 WIB
+//  VERSI RULES: 9 — ditulis 5 Des 2026 pukul 04.42 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v9  5 Des 2026 04.42  hak akses per orang: users.aksesMati hanya diubah Admin dan WAJIB disertai logHakAkses (tidak bisa diubah/dihapus); tidak bisa diisi sendiri saat mendaftar. Ikut: pulang lewat tengah malam (1 Des, pulangKemarinMasihBoleh) kini disalin ke Allegro Project
 //   v8  3 Nov 2026 09.00  [ADMIN PROYEK] apKasbonPekerja baru: kasbon pekerja (uang yang sudah ditransfer ke mandor), otomatis dari transfer GAJI dibayar atau manual berbukti + diverifikasi atasan, tidak bisa dihapus hanya dicoret
 //   v7 2 Nov 2026 10.30  [ADMIN PROYEK] angka RAB hanya Super Admin/Direksi/Head Admin/QS: apRabHarga baru, apRabItems/apRabHeaders tanpa angka, BAST tanpa nilai, prospek & draft RAB hanya level admin
 //   v6  2 Nov 2026 08.47  Finance (Firda, merangkap HRD) boleh koreksi jam & putuskan absen luar jangkauan kantor (urusAbsenKantor)
@@ -80,6 +81,26 @@ service cloud.firestore {
     function isMandor()  { return berperan('MANDOR'); }
     function isHR()      { return berperan('HR'); }
     function isOwner()   { return berperan('OWNER'); }
+
+    /**
+     * Hak akses per orang (5 Des 2026): users.aksesMati = menu yang dimatikan
+     * dari bawaan peran. Boleh tetap sama, atau berubah HANYA bila dalam batch
+     * yang sama ditulis satu logHakAkses baru untuk akun ini dengan isi yang
+     * sama. Tanpa log, perubahan ditolak — mencegah fraud lewat Console.
+     */
+    function aksesBerubahSah(uid) {
+      let baru = request.resource.data.get('aksesMati', []);
+      let id = request.resource.data.get('aksesLogId', '');
+      return (baru == resource.data.get('aksesMati', [])
+              && id == resource.data.get('aksesLogId', ''))
+        || (baru is list && baru.size() <= 60
+            && id is string && id.size() > 0
+            && id != resource.data.get('aksesLogId', '')
+            && !exists(/databases/$(database)/documents/logHakAkses/$(id))
+            && existsAfter(/databases/$(database)/documents/logHakAkses/$(id))
+            && getAfter(/databases/$(database)/documents/logHakAkses/$(id)).data.targetUid == uid
+            && getAfter(/databases/$(database)/documents/logHakAkses/$(id)).data.matiBaru == baru);
+    }
 
     /** Data karyawan (tambah/ubah/KTP/tarif/penugasan): Admin dan Finance (Firda, 27 Okt 2026). */
     function kelolaKaryawan() {
@@ -183,6 +204,9 @@ service cloud.firestore {
         // roleProyek tinggi yang hidup begitu akunnya diaktifkan.
         && request.resource.data.get('roleProyek', 'PENDING') == 'PENDING'
         && request.resource.data.get('proyekKlien', []).size() == 0
+        // Hak akses per orang tidak boleh diisi sendiri saat mendaftar.
+        && request.resource.data.get('aksesMati', []) == []
+        && request.resource.data.get('aksesLogId', '') == ''
         // Sambungan karyawan menentukan data siapa yang boleh dibaca
         // (slip, absen, cuti), jadi tidak boleh diisi sendiri saat mendaftar.
         && (
@@ -210,7 +234,8 @@ service cloud.firestore {
 
       allow update: if isAdmin()
         && request.resource.data.email == resource.data.email
-        && (resource.data.email != emailSuperAdmin() || emailUser() == emailSuperAdmin());
+        && (resource.data.email != emailSuperAdmin() || emailUser() == emailSuperAdmin())
+        && aksesBerubahSah(uid);
 
       // [ADMIN PROYEK] Atasan aplikasi ini boleh mengatur roleProyek dan
       // proyekKlien SAJA. Seluruh field milik EMS wajib sama persis, sehingga
@@ -243,6 +268,26 @@ service cloud.firestore {
     // Admin menyiapkan akun sebelum orangnya login: email, peran, dan
     // karyawan yang disambungkan. ID dokumen = email huruf kecil.
     // Dipakai sekali saat login pertama, lalu dihapus pemiliknya.
+    /**
+     * Log hak akses per orang (5 Des 2026). Ditulis Admin bersamaan dengan
+     * perubahan users.aksesMati (lihat aksesBerubahSah). Isinya harus jujur:
+     * "sebelum" = aksesMati saat ini, pengubah = yang login, waktu = server.
+     * Tidak bisa diubah atau dihapus oleh siapa pun.
+     */
+    match /logHakAkses/{id} {
+      allow read: if isAdmin() || isOwner();
+      allow create: if isAdmin()
+        && request.resource.data.olehUid == request.auth.uid
+        && request.resource.data.olehEmail == emailUser()
+        && request.resource.data.waktu == request.time
+        && request.resource.data.targetUid is string
+        && request.resource.data.matiBaru is list
+        && request.resource.data.matiLama
+             == get(/databases/$(database)/documents/users/$(request.resource.data.targetUid)).data.get('aksesMati', [])
+        && getAfter(/databases/$(database)/documents/users/$(request.resource.data.targetUid)).data.get('aksesLogId', '') == id;
+      allow update, delete: if false;
+    }
+
     match /undangan/{email} {
       allow read: if isAdmin() || (sudahLogin() && emailTerverifikasi() && email == emailUser());
       allow create: if isAdmin()

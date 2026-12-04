@@ -27,6 +27,20 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-05",
+    judul: "Hak akses per orang",
+    poin: [
+      {
+        teks: "Menu baru Sistem → Hak akses: Admin bisa mematikan menu tertentu untuk satu orang, di dalam batas perannya (misalnya seorang Finance tidak membuka Kasbon). Bawaan tetap mengikuti peran; akun yang belum diatur tidak berubah. Beranda, Catatan update, Pengguna dan peran, dan Hak akses selalu aktif. Perubahan berlaku setelah orangnya memuat ulang aplikasi atau login lagi.",
+        peran: ["ADMIN"],
+      },
+      {
+        teks: "Setiap perubahan hak akses tercatat di tab Log perubahan: siapa yang diubah, menu apa yang dimatikan/dinyalakan, oleh siapa, dan kapan. Log bisa dicari dan tidak bisa diubah atau dihapus oleh siapa pun. Owner juga bisa membaca log ini.",
+        peran: ["ADMIN", "OWNER"],
+      },
+    ],
+  },
+  {
     tanggal: "2026-11-30",
     judul: "Absen proyek staf bulanan ikut rekap dan gaji",
     poin: [

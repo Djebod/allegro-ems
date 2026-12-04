@@ -359,6 +359,8 @@ Payroll hanya bisa diakses tiga orang: Ko Freddy, Firda, Pak Christian.
 
 Allegro **belum punya struktur organisasi dan belum ada HRD** (10 Okt 2026): semua persetujuan bermuara ke Ko Freddy. Sementara, Atasan langsung semua staf = Reinaldo, atasan Reinaldo = Ko Freddy (diisi di Data Karyawan, bukan di kode). Peran HR dibiarkan kosong sampai ada HRD; jangan memberi peran HR hanya supaya satu alur jalan. Jangan merancang alur persetujuan bertingkat sebelum client memintanya. Pekerja lapangan di-tag ke proyek dan section, di bawah mandor; staf kantor yang ditugaskan ke proyek berada di atas mandor.
 
+**Hak akses per orang (5 Des 2026, pola Fortress, keputusan Bang Syam):** menu Sistem → Hak akses (`/admin/hak-akses`, ADMIN). `users.aksesMati` = daftar href menu yang DIMATIKAN dari bawaan peran; kosong = bawaan. Tahap 1 hanya mengurangi (rules masih membaca peran). `AKSES_TERKUNCI` di `lib/menu.ts` (Beranda, Catatan update, Pengguna dan peran, Hak akses) tidak bisa dimatikan. Ditegakkan di menu samping (`menuUntuk`), Perlu tindakan (`bolehBuka`), dan `Guard` (`alamatDimatikan`, halaman baru otomatis ikut bila href-nya terdaftar di MENU). Admin langsung berlaku, **tanpa persetujuan Owner**, tetapi setiap perubahan WAJIB satu dokumen `logHakAkses` dalam batch yang sama (`aksesBerubahSah` di rules v9; log tidak bisa diubah/dihapus, dibaca Admin+Owner, bisa dicari di tab Log perubahan). Profil dibaca sekali saat login, jadi perubahan berlaku setelah muat ulang.
+
 Setiap akun harus disambungkan ke data karyawannya lewat **Pengguna & Peran**. Tanpa sambungan itu, orangnya tidak punya saldo cuti dan tidak bisa mengajukan apa pun.
 
 ---
