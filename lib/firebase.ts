@@ -1,7 +1,7 @@
 "use client";
 
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { getAuth, GoogleAuthProvider, type Auth } from "firebase/auth";
 import { getFirestore, type Firestore } from "firebase/firestore";
 
@@ -32,10 +32,14 @@ function firebaseApp(): FirebaseApp {
   // selalu jalan sebelum Auth atau Firestore dipakai. Kalau site key belum
   // diisi di .env.local (misalnya saat baru clone proyek), ini dilewati saja
   // -- aplikasi tetap jalan seperti sebelum App Check ada, tidak ikut mogok.
+  // Pakai penyedia Enterprise (Fraud Defense), bukan ReCaptchaV3Provider:
+  // Firebase sudah mengunci pendaftaran reCAPTCHA v3 klasik ("Classic is
+  // deprecated", 4 Des 2026), jadi token v3 tidak punya tempat diverifikasi
+  // dan semuanya tercatat INVALID. Site key-nya tetap yang sama.
   if (!appCheckDinyalakan && RECAPTCHA_SITE_KEY) {
     try {
       initializeAppCheck(appInstance, {
-        provider: new ReCaptchaV3Provider(RECAPTCHA_SITE_KEY),
+        provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
         isTokenAutoRefreshEnabled: true,
       });
     } catch {
