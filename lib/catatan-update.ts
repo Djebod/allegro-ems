@@ -28,6 +28,23 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
     tanggal: "2026-12-05",
+    judul: "Perubahan data pribadi perlu disetujui Finance",
+    poin: [
+      {
+        teks: "Beranda → Data pribadi: perubahan nama panggilan, nomor HP, alamat, rekening gaji, dan foto profil kini dikirim sebagai ajuan dan baru berlaku setelah disetujui Finance. Sampai itu data lama tetap dipakai, termasuk rekening untuk gaji. Ajuan yang masih menunggu bisa ditarik, dan alasan bila ditolak tampil di Beranda.",
+      },
+      {
+        teks: "Menu baru Kepegawaian → Ajuan data karyawan: daftar ajuan berisi data lama → baru, tombol Setujui / Tolak (wajib alasan), dan riwayatnya. Muncul juga di kotak Perlu tindakan. Ajuan milik sendiri tidak bisa disetujui sendiri; ajuan Finance disetujui Owner.",
+        peran: ["FINANCE", "OWNER"],
+      },
+      {
+        teks: "Data karyawan: nominal iuran BPJS Kesehatan dan Ketenagakerjaan kini hanya bisa diubah Finance. Data pribadi milik sendiri (HP, alamat, rekening) juga tidak bisa diubah langsung dari Data karyawan, tetapi lewat ajuan.",
+        peran: ["ADMIN", "FINANCE", "HR", "OWNER"],
+      },
+    ],
+  },
+  {
+    tanggal: "2026-12-05",
     judul: "Hak akses: jabatan dan tambahan modul (tahap 1)",
     poin: [
       {

@@ -134,6 +134,14 @@ export default function PerluTindakan({ hariIni }: { hariIni: string }) {
                 rincian={d.lemburMenunggu.length ? nama(d.lemburMenunggu) : undefined}
               />
             )}
+            {d.ajuanDataMenunggu && (
+              <Baris
+                label="Ajuan perubahan data karyawan menunggu"
+                jumlah={d.ajuanDataMenunggu.length}
+                href="/admin/karyawan/ajuan"
+                rincian={d.ajuanDataMenunggu.length ? nama(d.ajuanDataMenunggu) : undefined}
+              />
+            )}
             {d.kontrakHampirHabis && (
               <Baris
                 label="Kontrak habis dalam 30 hari"

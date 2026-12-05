@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 10 — ditulis 5 Des 2026 pukul 09.14 WIB
+//  VERSI RULES: 11 — ditulis 5 Des 2026 pukul 09.27 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v11 5 Des 2026 09.27  data pribadi karyawan (HP, alamat, panggilan, rekening, foto) tidak lagi diubah sendiri: lewat ajuanDataKaryawan, disetujui Finance (Owner cadangan), tidak bisa menyetujui milik sendiri; pengelola tidak bisa mengubah data pribadi miliknya sendiri langsung; nominal iuran BPJS hanya Finance
 //   v10 5 Des 2026 09.14  hak per modul tahap 1 (fondasi): jabatanAkses (set modul per jabatan), users.aksesTambah/jabatanId/modulJabatan — semua wajib disertai logHakAkses; modul terkunci (pengguna, hak akses, proyek, payroll bulanan) tidak bisa ditambahkan. Belum ada modul data yang dibuka
 //   v9  5 Des 2026 04.42  hak akses per orang: users.aksesMati hanya diubah Admin dan WAJIB disertai logHakAkses (tidak bisa diubah/dihapus); tidak bisa diisi sendiri saat mendaftar. Ikut: pulang lewat tengah malam (1 Des, pulangKemarinMasihBoleh) kini disalin ke Allegro Project
 //   v8  3 Nov 2026 09.00  [ADMIN PROYEK] apKasbonPekerja baru: kasbon pekerja (uang yang sudah ditransfer ke mandor), otomatis dari transfer GAJI dibayar atau manual berbukti + diverifikasi atasan, tidak bisa dihapus hanya dicoret
@@ -454,6 +455,17 @@ service cloud.firestore {
     }
 
     /** Posisi seorang karyawan menurut dokumennya; dipakai menolak cuti/izin/SP untuk mandor. */
+    /** Data pribadi yang diubah lewat ajuan (5 Des 2026). */
+    function fieldDataPribadi() {
+      return ['nickname', 'phone', 'address', 'bankName', 'bankAccountNumber', 'bankAccountName',
+              'profilePhotoUrl', 'profilePublicId', 'rekeningDiubahSendiriPada'];
+    }
+
+    /** Nominal potongan BPJS: hanya Finance (Firda) yang boleh mengubah (5 Des 2026). */
+    function fieldIuranBpjs() {
+      return ['iuranBpjsKesehatan', 'iuranBpjsKetenagakerjaan', 'iuranBpjs'];
+    }
+
     function posisiKaryawan(id) {
       return get(/databases/$(database)/documents/employees/$(id)).data.position;
     }
@@ -489,51 +501,105 @@ service cloud.firestore {
 
       // Finance (Firda) mengelola Data karyawan sama seperti Admin (27 Okt 2026).
       allow create: if kelolaKaryawan() && karyawanSah()
-        && request.resource.data.employeeCode == employeeId;
+        && request.resource.data.employeeCode == employeeId
+        && (isFinance() || !request.resource.data.keys().hasAny(fieldIuranBpjs()));
 
       allow update: if (kelolaKaryawan() || isHR()) && karyawanSah()
         && request.resource.data.employeeCode == resource.data.employeeCode
-        && request.resource.data.nik == resource.data.nik;
+        && request.resource.data.nik == resource.data.nik
+        // Nominal iuran BPJS hanya Finance (5 Des 2026); Admin/HR tidak.
+        && (isFinance()
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(fieldIuranBpjs()))
+        // Data pribadi MILIK SENDIRI tidak diubah langsung, termasuk oleh
+        // pengelola: wajib lewat ajuan yang disetujui orang lain (5 Des 2026).
+        && (employeeId != karyawanSaya()
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(fieldDataPribadi()));
 
-      // Karyawan boleh memperbarui data pribadinya sendiri, tetapi HANYA
-      // kolom di bawah ini. Nama, NIK, jabatan, divisi, jadwal, dan tarif
-      // tetap wilayah Admin.
-      //
-      // Rekening (bank, nomor, atas nama) boleh diisi sendiri sejak
-      // 9 Okt 2026 (keputusan client). Risikonya: akun Google yang dibajak
-      // bisa memindahkan rekening. Pagarnya: setiap perubahan rekening wajib
-      // menulis penanda waktu rekeningDiubahSendiriPada = jam server, supaya
-      // HR melihat bahwa itu bukan isian kantor, dan ketiganya harus lengkap.
-      allow update: if sudahLogin()
-        && employeeId == karyawanSaya()
+      // Data pribadi karyawan TIDAK lagi diubah sendiri (5 Des 2026, permintaan
+      // Reinaldo): karyawan mengajukan di ajuanDataKaryawan, lalu Finance
+      // (Owner cadangan) menyetujui. Tulisan ini hanya menerapkan ajuan yang
+      // DISETUJUI dalam batch yang sama, untuk karyawan lain, dan hanya
+      // kolom data pribadi. Isinya dicocokkan di ajuanTerapkanSah().
+      allow update: if (isFinance() || isOwner())
+        && employeeId != karyawanSaya()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['nickname', 'phone', 'address',
-                       'profilePhotoUrl', 'profilePublicId',
+             .hasOnly(['nickname', 'phone', 'address', 'profilePhotoUrl', 'profilePublicId',
                        'bankName', 'bankAccountNumber', 'bankAccountName',
-                       'rekeningDiubahSendiriPada', 'updatedAt'])
-        && (
-          !request.resource.data.diff(resource.data).affectedKeys()
-             .hasAny(['bankName', 'bankAccountNumber', 'bankAccountName'])
-          || (
-            request.resource.data.rekeningDiubahSendiriPada == request.time
-            && request.resource.data.bankName is string
-            && request.resource.data.bankAccountNumber is string
-            && request.resource.data.bankAccountName is string
-            && (
-              (request.resource.data.bankName.size() == 0
-                && request.resource.data.bankAccountNumber.size() == 0
-                && request.resource.data.bankAccountName.size() == 0)
-              ||
-              (request.resource.data.bankName.size() > 0
-                && request.resource.data.bankAccountNumber.size() > 0
-                && request.resource.data.bankAccountName.size() > 0)
-            )
-          )
-        );
+                       'rekeningDiubahSendiriPada', 'ajuanDataId', 'updatedAt'])
+        && request.resource.data.ajuanDataId is string
+        && request.resource.data.ajuanDataId != resource.data.get('ajuanDataId', '')
+        && getAfter(/databases/$(database)/documents/ajuanDataKaryawan/$(request.resource.data.ajuanDataId)).data.status == 'DISETUJUI'
+        && getAfter(/databases/$(database)/documents/ajuanDataKaryawan/$(request.resource.data.ajuanDataId)).data.employeeId == employeeId;
 
       // Hanya boleh dihapus kalau memang salah input dan belum dipakai
       // di mana pun. Setelah ada absensi, karyawan cukup dinonaktifkan.
       allow delete: if kelolaKaryawan();
+    }
+
+    // ---------- ajuan perubahan data pribadi (5 Des 2026) ----------
+    // Karyawan mengajukan perubahan HP, alamat, panggilan, rekening, foto.
+    // Finance (Firda) menyetujui; Owner cadangan (ajuan milik Finance).
+    // Tidak ada yang bisa memutuskan ajuan miliknya sendiri.
+    function ajuanDataIsiSah(d) {
+      return d.employeeId is string && d.employeeId.size() > 0
+        && d.baru is map && d.baru.keys().hasOnly(fieldDataPribadi())
+        && d.lama is map && d.lama.keys().hasOnly(fieldDataPribadi())
+        && d.berubah is list;
+    }
+
+    /** Sesudah disetujui, isi employees harus sama dengan isian 'baru' di ajuan. */
+    function ajuanTerapkanSah(ajuanId, a) {
+      let e = getAfter(/databases/$(database)/documents/employees/$(a.employeeId)).data;
+      let b = a.baru;
+      return e.get('ajuanDataId', '') == ajuanId
+        && e.get('nickname', '') == b.get('nickname', e.get('nickname', ''))
+        && e.get('phone', '') == b.get('phone', e.get('phone', ''))
+        && e.get('address', '') == b.get('address', e.get('address', ''))
+        && e.get('bankName', '') == b.get('bankName', e.get('bankName', ''))
+        && e.get('bankAccountNumber', '') == b.get('bankAccountNumber', e.get('bankAccountNumber', ''))
+        && e.get('bankAccountName', '') == b.get('bankAccountName', e.get('bankAccountName', ''))
+        && e.get('profilePhotoUrl', '') == b.get('profilePhotoUrl', e.get('profilePhotoUrl', ''))
+        && e.get('profilePublicId', '') == b.get('profilePublicId', e.get('profilePublicId', ''));
+    }
+
+    match /ajuanDataKaryawan/{ajuanId} {
+      allow read: if isFinance() || isOwner()
+        || (sudahLogin() && (resource == null || resource.data.employeeId == karyawanSaya()));
+
+      allow create: if sudahLogin()
+        && ajuanDataIsiSah(request.resource.data)
+        && request.resource.data.employeeId == karyawanSaya()
+        && request.resource.data.status == 'MENUNGGU'
+        && request.resource.data.diajukanOlehUid == request.auth.uid
+        && request.resource.data.diajukanPada == request.time
+        && request.resource.data.keys().hasOnly(['employeeId', 'employeeName', 'status', 'diajukanOlehUid',
+             'diajukanOlehEmail', 'diajukanPada', 'lama', 'baru', 'berubah']);
+
+      allow update: if resource.data.status == 'MENUNGGU'
+        && (
+          // Pengaju menarik ajuannya (atau digantikan ajuan baru)
+          (sudahLogin()
+            && resource.data.employeeId == karyawanSaya()
+            && request.resource.data.status == 'DIBATALKAN'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'dibatalkanPada']))
+          ||
+          // Keputusan Finance / Owner, bukan atas ajuan miliknya sendiri
+          ((isFinance() || isOwner())
+            && resource.data.employeeId != karyawanSaya()
+            && request.resource.data.status in ['DISETUJUI', 'DITOLAK']
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'diputuskanOleh', 'diputuskanOlehUid', 'diputuskanPada', 'alasanTolak'])
+            && request.resource.data.diputuskanOlehUid == request.auth.uid
+            && request.resource.data.diputuskanPada == request.time
+            && (
+              (request.resource.data.status == 'DISETUJUI' && ajuanTerapkanSah(ajuanId, resource.data))
+              || (request.resource.data.status == 'DITOLAK'
+                  && request.resource.data.get('alasanTolak', '') is string
+                  && request.resource.data.get('alasanTolak', '').size() > 0)
+            ))
+        );
+
+      allow delete: if false;
     }
 
     // ---------- employeePrivate (foto KTP) ----------

@@ -1305,67 +1305,11 @@ export function pantauAbsensiSaya(
   });
 }
 
-/**
- * Perubahan data pribadi oleh karyawan sendiri: nama panggilan, nomor HP,
- * alamat, foto, dan rekening penerima gaji (bank, nomor, atas nama).
- *
- * Rekening boleh diisi sendiri sejak 9 Okt 2026 (keputusan Bang Syam).
- * Risikonya: akun Google yang dibajak bisa memindahkan rekening. Sebagai
- * pagar, setiap perubahan rekening oleh pemiliknya diberi penanda waktu
- * terpisah supaya HR melihat bahwa itu bukan isian kantor. Nama, NIK,
- * jabatan, divisi, jadwal, dan tarif tetap wilayah Admin.
+/*
+ * Perubahan data pribadi oleh karyawan sendiri tidak lagi menulis langsung ke
+ * employees: sejak 5 Des 2026 lewat ajuan yang disetujui Finance
+ * (lib/data-ajuan-data.ts). Rules menolak tulis langsung.
  */
-export async function ubahDataPribadi(
-  employeeId: string,
-  data: {
-    nickname: string;
-    phone: string;
-    address: string;
-    bankName: string;
-    bankAccountNumber: string;
-    bankAccountName: string;
-  },
-  sebelumnya?: Pick<Employee, "bankName" | "bankAccountNumber" | "bankAccountName">
-) {
-  const bank = data.bankName.trim();
-  const nomor = data.bankAccountNumber.replace(/[^\d-]/g, "").trim();
-  const atasNama = data.bankAccountName.trim();
-  if ((bank || nomor || atasNama) && !(bank && nomor && atasNama)) {
-    throw new Error("Rekening harus lengkap: nama bank, nomor rekening, dan atas nama.");
-  }
-
-  const rekeningBerubah =
-    bank !== (sebelumnya?.bankName || "") ||
-    nomor !== (sebelumnya?.bankAccountNumber || "") ||
-    atasNama !== (sebelumnya?.bankAccountName || "");
-
-  // Kolom rekening hanya dikirim bila memang berubah, dan selalu bersama
-  // penanda waktunya: Security Rules menolak perubahan rekening tanpa
-  // penanda itu. Mengirim nilai yang sama pada dokumen lama yang belum
-  // punya kolomnya akan terbaca sebagai "berubah" oleh server.
-  await updateDoc(doc(dbClient(), "employees", employeeId), {
-    nickname: data.nickname.trim(),
-    phone: data.phone.trim(),
-    address: data.address.trim(),
-    ...(rekeningBerubah
-      ? {
-          bankName: bank,
-          bankAccountNumber: nomor,
-          bankAccountName: atasNama,
-          rekeningDiubahSendiriPada: serverTimestamp(),
-        }
-      : {}),
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export async function ubahFotoSaya(employeeId: string, url: string, publicId: string) {
-  await updateDoc(doc(dbClient(), "employees", employeeId), {
-    profilePhotoUrl: url,
-    profilePublicId: publicId,
-    updatedAt: serverTimestamp(),
-  });
-}
 
 /* ---------------- Melihat ke bawah ---------------- */
 

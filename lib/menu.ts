@@ -71,6 +71,9 @@ export const MENU: GrupMenu[] = [
     item: [
       // Finance (Firda) mengelola data karyawan sama seperti Admin (27 Okt 2026).
       { label: "Data karyawan", href: "/admin/karyawan", peran: ["ADMIN", "FINANCE"] },
+      // Perubahan data pribadi dari karyawan wajib disetujui Finance (Firda);
+      // Owner cadangan untuk ajuan milik Finance (5 Des 2026).
+      { label: "Ajuan data karyawan", href: "/admin/karyawan/ajuan", peran: ["FINANCE", "OWNER"] },
       { label: "Impor karyawan", href: "/admin/karyawan/impor", peran: ["ADMIN", "HR", "OWNER", "FINANCE"] },
       // Finance (Firda) ikut menyetujui cuti, izin, dan sakit (27 Okt 2026).
       { label: "Kelola cuti", href: "/cuti/kelola", peran: ["ADMIN", "HR", "OWNER", "FINANCE"] },
@@ -254,6 +257,7 @@ export function menuAktif(pathname: string, href: string): boolean {
   if (pathname === href) return true;
   // /admin/karyawan/impor punya menu sendiri, jadi jangan ikut menyalakan Data karyawan.
   if (href === "/admin/karyawan" && pathname.startsWith("/admin/karyawan/impor")) return false;
+  if (href === "/admin/karyawan" && pathname.startsWith("/admin/karyawan/ajuan")) return false;
   if (href === "/cuti" && pathname.startsWith("/cuti/kelola")) return false;
   if (href === "/lembur" && pathname.startsWith("/lembur/kelola")) return false;
   if (href === "/izin-keluar" && pathname.startsWith("/izin-keluar/kelola")) return false;

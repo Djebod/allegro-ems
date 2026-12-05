@@ -11,7 +11,8 @@ import PerluTindakan, { punyaTindakan } from "@/components/PerluTindakan";
 import { Field, Pesan } from "@/components/Field";
 import { useAuth } from "@/lib/auth";
 import { dbClient } from "@/lib/firebase";
-import { pantauAbsensiSaya, pantauBawahan, ubahDataPribadi, ubahFotoSaya } from "@/lib/data";
+import { pantauAbsensiSaya, pantauBawahan } from "@/lib/data";
+import { ajukanDataPribadi, batalkanAjuanData, pantauAjuanSaya, type AjuanData } from "@/lib/data-ajuan-data";
 import { ambilSaldo, pantauCutiBawahan, pantauPengajuan } from "@/lib/data-cuti";
 import { pantauSP } from "@/lib/data-sp";
 import { pantauAbsenBawahan, pantauAbsenKantor } from "@/lib/data-kantor";
@@ -66,7 +67,7 @@ function Angka({
 }
 
 function Isi() {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const employeeId = profile?.employeeId || "";
   const hariIni = tanggalHariIni();
 
@@ -93,6 +94,11 @@ function Isi() {
   const [uAtasNama, setUAtasNama] = useState("");
   const [sibuk, setSibuk] = useState(false);
   const berkas = useRef<HTMLInputElement>(null);
+  // Foto baru diunggah dulu, lalu ikut ajuan (belum mengganti foto sebelum disetujui)
+  const [fotoBaru, setFotoBaru] = useState<{ url: string; publicId: string } | null>(null);
+  const [ajuanSaya, setAjuanSaya] = useState<AjuanData[]>([]);
+  const ajuanMenunggu = ajuanSaya.find((a) => a.status === "MENUNGGU") || null;
+  const ajuanTerakhir = ajuanSaya[0] || null;
 
   const muatKaryawan = useCallback(async () => {
     if (!employeeId) return;
@@ -120,6 +126,7 @@ function Isi() {
       pantauBawahan(employeeId, setBawahan, () => {}),
       pantauAbsenBawahan(employeeId, hariIni, hariIni, setAbsenBawahan, () => {}),
       pantauCutiBawahan(employeeId, setCutiBawahan, () => {}),
+      pantauAjuanSaya(employeeId, setAjuanSaya),
     ];
     return () => lepas.forEach((f) => f());
   }, [employeeId, hariIni, muatKaryawan]);
@@ -447,6 +454,7 @@ function Isi() {
             setUBank(karyawan.bankName || "");
             setURekening(karyawan.bankAccountNumber || "");
             setUAtasNama(karyawan.bankAccountName || "");
+            setFotoBaru(null);
             setSalah(null);
             setBuka(true);
           }}
@@ -455,6 +463,12 @@ function Isi() {
           <p className="mt-1 text-sm text-muted">Foto, HP, alamat, dan rekening gaji.</p>
           {!karyawan.bankAccountNumber && (
             <p className="mt-1 text-xs font-semibold text-bahaya">Rekening belum diisi</p>
+          )}
+          {ajuanMenunggu && (
+            <p className="mt-1 text-xs font-semibold text-allegro-700">Perubahan menunggu persetujuan Finance</p>
+          )}
+          {!ajuanMenunggu && ajuanTerakhir?.status === "DITOLAK" && (
+            <p className="mt-1 text-xs font-semibold text-bahaya">Perubahan terakhir ditolak — lihat alasannya</p>
           )}
         </button>
       </div>
@@ -647,8 +661,48 @@ function Isi() {
         <div className="space-y-4">
           {salah && <Pesan jenis="gagal" isi={salah} />}
 
+          <div className="rounded-lg bg-surface p-3 text-xs text-muted">
+            Perubahan data pribadi baru berlaku setelah <b className="text-ink">disetujui Finance</b>. Sampai
+            itu, data lama tetap dipakai (termasuk rekening untuk gaji).
+          </div>
+
+          {ajuanMenunggu && (
+            <div className="rounded-lg border border-kuning-400 p-3 text-sm">
+              <p className="font-semibold text-ink">Ada perubahan yang menunggu persetujuan</p>
+              <p className="mt-1 text-xs text-muted">
+                Diajukan {ajuanMenunggu.diajukanPada?.toDate?.()?.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) || ""}.
+                Mengajukan lagi akan menggantikan ajuan ini.
+              </p>
+              <button
+                className="btn-ringan mt-2 !px-2 !py-1 !text-xs text-bahaya"
+                disabled={sibuk}
+                onClick={async () => {
+                  if (!window.confirm("Tarik ajuan perubahan data ini?")) return;
+                  setSibuk(true);
+                  try {
+                    await batalkanAjuanData(ajuanMenunggu.id);
+                    setPesan("Ajuan perubahan data ditarik.");
+                    setBuka(false);
+                  } catch {
+                    setSalah("Ajuan gagal ditarik.");
+                  } finally {
+                    setSibuk(false);
+                  }
+                }}
+              >
+                Tarik ajuan
+              </button>
+            </div>
+          )}
+          {!ajuanMenunggu && ajuanTerakhir?.status === "DITOLAK" && (
+            <Pesan
+              jenis="gagal"
+              isi={`Perubahan terakhir ditolak oleh ${ajuanTerakhir.diputuskanOleh || "Finance"}: ${ajuanTerakhir.alasanTolak || "-"}`}
+            />
+          )}
+
           <div className="flex items-center gap-4">
-            <FotoKaryawan nama={karyawan.name} url={karyawan.profilePhotoUrl} px={64} />
+            <FotoKaryawan nama={karyawan.name} url={fotoBaru?.url || karyawan.profilePhotoUrl} px={64} />
             <div>
               <input
                 ref={berkas}
@@ -661,9 +715,7 @@ function Isi() {
                   setSibuk(true);
                   try {
                     const hasil = await unggahFoto(file, FOLDER_PROFIL);
-                    await ubahFotoSaya(employeeId, hasil.url, hasil.publicId);
-                    await muatKaryawan();
-                    setPesan("Foto profil diperbarui.");
+                    setFotoBaru({ url: hasil.url, publicId: hasil.publicId });
                   } catch (err) {
                     setSalah(err instanceof Error ? err.message : "Foto gagal diunggah.");
                   } finally {
@@ -679,6 +731,7 @@ function Isi() {
               >
                 Ganti foto profil
               </button>
+              {fotoBaru && <p className="mt-1 text-xs text-muted">Foto baru ikut diajukan saat Ajukan perubahan.</p>}
             </div>
           </div>
 
@@ -712,7 +765,7 @@ function Isi() {
             <p className="mb-1 text-sm font-medium text-ink">Rekening penerima gaji</p>
             <p className="mb-3 text-xs text-muted">
               Isi sesuai buku tabungan. Gaji ditransfer ke rekening ini, jadi periksa angkanya dua kali. Setiap
-              perubahan tercatat waktunya dan terlihat oleh HR.
+              perubahan perlu disetujui Finance dan tercatat waktunya.
             </p>
             <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
@@ -748,21 +801,26 @@ function Isi() {
               setSalah(null);
               setSibuk(true);
               try {
-                await ubahDataPribadi(
-                  employeeId,
-                  {
+                const berubah = await ajukanDataPribadi({
+                  karyawan,
+                  baru: {
                     nickname: uNickname,
                     phone: uPhone,
                     address: uAddress,
                     bankName: uBank,
                     bankAccountNumber: uRekening,
                     bankAccountName: uAtasNama,
+                    ...(fotoBaru ? { profilePhotoUrl: fotoBaru.url, profilePublicId: fotoBaru.publicId } : {}),
                   },
-                  karyawan
-                );
-                await muatKaryawan();
+                  olehUid: user?.uid || "",
+                  olehEmail: user?.email || "",
+                });
                 setBuka(false);
-                setPesan("Data pribadi diperbarui.");
+                setPesan(
+                  berubah.length
+                    ? "Perubahan data terkirim dan menunggu persetujuan Finance."
+                    : "Tidak ada data yang berubah."
+                );
               } catch (e) {
                 setSalah(e instanceof Error ? e.message : "Data gagal disimpan.");
               } finally {
@@ -770,7 +828,7 @@ function Isi() {
               }
             }}
           >
-            {sibuk ? "Menyimpan…" : "Simpan"}
+            {sibuk ? "Menyimpan…" : "Ajukan perubahan"}
           </button>
         </div>
       </Modal>

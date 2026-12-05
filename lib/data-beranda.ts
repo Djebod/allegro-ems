@@ -28,6 +28,7 @@ export interface RingkasanTindakan {
   kontrakHampirHabis: Employee[] | null;
   bonBerjalan: EmployeeLoan[] | null;
   payrollBelumSah: Payroll[] | null;
+  ajuanDataMenunggu: { employeeName: string }[] | null;
 }
 
 /** Tanggal "YYYY-MM-DD" ditambah n hari, dihitung di jam setempat. */
@@ -57,7 +58,7 @@ export async function ambilRingkasanTindakan(role: Role, hariIni: string): Promi
 
   const batasKontrak = tambahHari(hariIni, BATAS_INGAT_KONTRAK_HARI);
 
-  const [absenLuarKantor, cutiMenunggu, cutiBerjalan, kontrakHampirHabis, bonBerjalan, payrollBelumSah, izinKeluarMenunggu, lemburMenunggu] =
+  const [absenLuarKantor, cutiMenunggu, cutiBerjalan, kontrakHampirHabis, bonBerjalan, payrollBelumSah, izinKeluarMenunggu, lemburMenunggu, ajuanDataMenunggu] =
     await Promise.all([
       aman(bolehKepegawaian(role), async () => {
         // perluValidasi kembali false begitu Admin memutuskan.
@@ -119,10 +120,15 @@ export async function ambilRingkasanTindakan(role: Role, hariIni: string): Promi
           .map((d) => ({ id: d.id, ...(d.data() as Omit<PengajuanLembur, "id">) }))
           .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
       }),
+      // Ajuan perubahan data pribadi: Finance menyetujui, Owner cadangan (5 Des 2026).
+      aman(role === "FINANCE" || role === "OWNER", async () => {
+        const snap = await getDocs(query(collection(db, "ajuanDataKaryawan"), where("status", "==", "MENUNGGU")));
+        return snap.docs.map((d) => ({ employeeName: String(d.data().employeeName || "") }));
+      }),
     ]);
 
   const cutiHariIni =
     cutiBerjalan?.filter((c) => c.status === "DISETUJUI" && c.tanggalMulai <= hariIni) ?? null;
 
-  return { absenLuarKantor, izinKeluarMenunggu, cutiMenunggu, lemburMenunggu, cutiHariIni, kontrakHampirHabis, bonBerjalan, payrollBelumSah };
+  return { absenLuarKantor, izinKeluarMenunggu, cutiMenunggu, lemburMenunggu, cutiHariIni, kontrakHampirHabis, bonBerjalan, payrollBelumSah, ajuanDataMenunggu };
 }

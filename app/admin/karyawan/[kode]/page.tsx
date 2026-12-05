@@ -70,6 +70,10 @@ function Isi({ kode }: { kode: string }) {
 
   const [bukaUbah, setBukaUbah] = useState(false);
   const [uData, setUData] = useState<Partial<Employee>>({});
+  /** Nominal iuran BPJS hanya diubah Finance (Firda), bukan Admin (permintaan 5 Des 2026). */
+  const bolehBpjs = profile?.role === "FINANCE";
+  /** Data karyawan milik yang sedang login: data pribadinya harus lewat ajuan. */
+  const dataSendiri = !!profile?.employeeId && profile.employeeId === kode;
   const [bukaTarif, setBukaTarif] = useState(false);
   const [bukaTugas, setBukaTugas] = useState(false);
   const [salah, setSalah] = useState<string | null>(null);
@@ -871,6 +875,9 @@ function Isi({ kode }: { kode: string }) {
                   />
                 </Field>
               </div>
+              {!bolehBpjs && (
+                <p className="mb-2 text-xs text-muted">Nominal iuran BPJS hanya bisa diubah Finance.</p>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field
                   label="Iuran BPJS Kesehatan per bulan (Rp)"
@@ -880,6 +887,7 @@ function Isi({ kode }: { kode: string }) {
                     className="input-dasar"
                     inputMode="numeric"
                     placeholder="0"
+                    disabled={!bolehBpjs}
                     value={uData.iuranBpjsKesehatan ? keRupiah(uData.iuranBpjsKesehatan) : ""}
                     onChange={(e) => setUData({ ...uData, iuranBpjsKesehatan: bacaAngka(e.target.value) })}
                   />
@@ -892,6 +900,7 @@ function Isi({ kode }: { kode: string }) {
                     className="input-dasar"
                     inputMode="numeric"
                     placeholder="0"
+                    disabled={!bolehBpjs}
                     value={
                       (uData.iuranBpjsKetenagakerjaan ?? uData.iuranBpjs)
                         ? keRupiah(uData.iuranBpjsKetenagakerjaan ?? uData.iuranBpjs ?? 0)
@@ -906,6 +915,12 @@ function Isi({ kode }: { kode: string }) {
 
           <div className="rounded-lg border border-line p-4">
             <p className="mb-3 text-sm font-medium text-ink">Rekening karyawan</p>
+            {dataSendiri && (
+              <p className="mb-2 text-xs text-muted">
+                Ini data Anda sendiri: HP, alamat, nama panggilan, dan rekening diubah lewat Beranda → Data
+                pribadi dan perlu disetujui. Isian di sini tidak disimpan.
+              </p>
+            )}
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Bank">
                 <input
@@ -942,14 +957,15 @@ function Isi({ kode }: { kode: string }) {
               try {
                 await ubahKaryawan(kode, {
                   name: uData.name.trim(),
-                  nickname: uData.nickname || "",
+                  // Data pribadi milik SENDIRI tidak diubah dari sini: wajib lewat
+                  // Beranda → Data pribadi dan disetujui orang lain (5 Des 2026).
+                  ...(dataSendiri ? {} : { nickname: uData.nickname || "" }),
                   divisi: uData.divisi || "",
                   atasanId: uData.atasanId || "",
                   atasanNama: uData.atasanNama || "",
                   position: uData.position,
                   jenisKelamin: uData.jenisKelamin,
-                  phone: uData.phone || "",
-                  address: uData.address || "",
+                  ...(dataSendiri ? {} : { phone: uData.phone || "", address: uData.address || "" }),
                   joinDate: uData.joinDate || "",
                   statusKepegawaian: uData.statusKepegawaian,
                   rekeningPembayar: uData.rekeningPembayar || "",
@@ -964,16 +980,26 @@ function Isi({ kode }: { kode: string }) {
                   npwp: uData.npwp || "",
                   bpjsKesehatan: uData.bpjsKesehatan || "",
                   bpjsKetenagakerjaan: uData.bpjsKetenagakerjaan || "",
-                  // Kolom lama ikut disalin ke Ketenagakerjaan supaya tidak terbaca dua kali.
-                  iuranBpjsKesehatan: Math.max(0, Math.round(Number(uData.iuranBpjsKesehatan) || 0)),
-                  iuranBpjsKetenagakerjaan: Math.max(
-                    0,
-                    Math.round(Number(uData.iuranBpjsKetenagakerjaan ?? uData.iuranBpjs) || 0)
-                  ),
-                  iuranBpjs: 0,
-                  bankName: uData.bankName || "",
-                  bankAccountNumber: uData.bankAccountNumber || "",
-                  bankAccountName: uData.bankAccountName || "",
+                  // Nominal BPJS hanya dikirim oleh Finance (5 Des 2026); rules
+                  // menolak perubahan nominal BPJS dari peran lain.
+                  ...(bolehBpjs
+                    ? {
+                        // Kolom lama ikut disalin ke Ketenagakerjaan supaya tidak terbaca dua kali.
+                        iuranBpjsKesehatan: Math.max(0, Math.round(Number(uData.iuranBpjsKesehatan) || 0)),
+                        iuranBpjsKetenagakerjaan: Math.max(
+                          0,
+                          Math.round(Number(uData.iuranBpjsKetenagakerjaan ?? uData.iuranBpjs) || 0)
+                        ),
+                        iuranBpjs: 0,
+                      }
+                    : {}),
+                  ...(dataSendiri
+                    ? {}
+                    : {
+                        bankName: uData.bankName || "",
+                        bankAccountNumber: uData.bankAccountNumber || "",
+                        bankAccountName: uData.bankAccountName || "",
+                      }),
                 });
                 // Tanggal masuk berubah → jatah cuti tahun ini ikut dihitung ulang
                 let catatanCuti = "";
