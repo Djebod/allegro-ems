@@ -18,6 +18,14 @@ import {
   ubahSaldo,
 } from "@/lib/data-cuti";
 import { JENIS_CUTI, jatahTahunanUntuk, sisaSakit, sisaTahunan } from "@/lib/cuti";
+import KartuBatasKewenangan from "@/components/BatasKewenangan";
+import {
+  BATAS_KOSONG,
+  cutiPerluOwner,
+  pantauBatasKewenangan,
+  teruskanKeOwner,
+  type BatasKewenangan,
+} from "@/lib/data-kewenangan";
 import { tanggalPendek } from "@/lib/absensi";
 import type { Employee, PengajuanCuti, SaldoCuti, StatusPengajuan } from "@/types";
 
@@ -94,6 +102,29 @@ function Isi() {
   const sudahDiketahui = !!putus?.diketahuiOleh;
   const bolehSetujui = sudahDiketahui || (bolehCadangan && tandaiJuga);
 
+  // Strata kewenangan (arahan Ko Freddy, 5 Des 2026): di atas batas → Owner.
+  // Tidak ada yang bisa memutuskan pengajuannya sendiri.
+  const [batas, setBatas] = useState<BatasKewenangan>(BATAS_KOSONG);
+  useEffect(() => pantauBatasKewenangan(setBatas), []);
+  const [catatanTeruskan, setCatatanTeruskan] = useState("");
+  const milikSendiri = (p: PengajuanCuti) => !!profile?.employeeId && p.employeeId === profile.employeeId;
+  const perluOwner = !!putus && cutiPerluOwner(putus.jumlahHari, batas, profile?.role);
+  const sendiriPutus = !!putus && milikSendiri(putus);
+
+  async function teruskan(p: PengajuanCuti) {
+    setSibuk(true);
+    setSalah(null);
+    try {
+      await teruskanKeOwner("leaveRequests", p.id, profile?.email || "", catatanTeruskan);
+      setPutus(null);
+      setPesan("Pengajuan diteruskan ke Owner untuk disetujui.");
+    } catch {
+      setSalah("Gagal diteruskan. Pastikan Firestore rules terbaru sudah di-Publish.");
+    } finally {
+      setSibuk(false);
+    }
+  }
+
   async function simpanKeputusan(status: "DISETUJUI" | "DITOLAK") {
     if (!putus) return;
     setSibuk(true);
@@ -123,6 +154,7 @@ function Isi() {
 
   return (
     <>
+      <KartuBatasKewenangan batas={batas} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <button
           className={tab === "PENGAJUAN" ? "btn-utama" : "btn-ringan"}
@@ -234,10 +266,15 @@ function Isi() {
                           {p.diketahuiOleh ? `diketahui ${p.diketahuiOleh}` : "belum diketahui atasan"}
                         </p>
                       )}
+                      {p.status === "DIAJUKAN" && cutiPerluOwner(p.jumlahHari, batas, null) && (
+                        <p className="mt-1 text-[10px] font-semibold text-allegro-700">
+                          di atas batas · perlu Owner{p.diteruskanOleh ? ` · diteruskan ${p.diteruskanOleh}` : ""}
+                        </p>
+                      )}
                     </td>
                     <td className="whitespace-nowrap text-right">
                       {p.status === "DIAJUKAN" && (
-                        <button className="btn-kuning" onClick={() => { setPutus(p); setTandaiJuga(false); }}>
+                        <button className="btn-kuning" onClick={() => { setPutus(p); setTandaiJuga(false); setCatatanTeruskan(""); }}>
                           Putuskan
                         </button>
                       )}
@@ -438,6 +475,33 @@ function Isi() {
               </div>
             )}
 
+            {sendiriPutus && (
+              <Pesan jenis="gagal" isi="Ini pengajuan Anda sendiri. Tidak bisa diputuskan sendiri — menunggu pengelola lain / Owner." />
+            )}
+            {perluOwner && !sendiriPutus && (
+              <div className="rounded-lg border border-kuning-500 bg-kuning-400/20 px-3 py-2 text-xs text-allegro-800">
+                <p>
+                  {putus.jumlahHari} hari, di atas batas kewenangan ({batas.batasCutiHari} hari). Hanya Owner yang bisa
+                  menyetujui. Anda bisa menolak atau meneruskannya ke Owner.
+                </p>
+                {putus.diteruskanOleh ? (
+                  <p className="mt-1 font-semibold">Sudah diteruskan oleh {putus.diteruskanOleh}.</p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    <input
+                      className="input-dasar"
+                      placeholder="Catatan untuk Owner (opsional)"
+                      value={catatanTeruskan}
+                      onChange={(e) => setCatatanTeruskan(e.target.value)}
+                    />
+                    <button className="btn-ringan" disabled={sibuk} onClick={() => teruskan(putus)}>
+                      Teruskan ke Owner
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <Field label="Catatan keputusan">
               <textarea
                 className="input-dasar"
@@ -450,14 +514,14 @@ function Isi() {
             <div className="flex gap-2">
               <button
                 className="btn-utama flex-1"
-                disabled={sibuk || !bolehSetujui}
+                disabled={sibuk || !bolehSetujui || perluOwner || sendiriPutus}
                 onClick={() => simpanKeputusan("DISETUJUI")}
               >
                 Setujui
               </button>
               <button
                 className="btn-ringan text-bahaya"
-                disabled={sibuk}
+                disabled={sibuk || sendiriPutus}
                 onClick={() => simpanKeputusan("DITOLAK")}
               >
                 Tolak

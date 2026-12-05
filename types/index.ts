@@ -543,6 +543,10 @@ export interface SaldoCuti {
 export type StatusPengajuan = "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DIBATALKAN";
 
 export interface PengajuanCuti {
+  /** Diteruskan ke Owner karena di atas batas kewenangan (5 Des 2026). */
+  diteruskanOleh?: string | null;
+  diteruskanPada?: unknown;
+  catatanTeruskan?: string;
   id: string;
   employeeId: string;
   employeeName: string;
@@ -592,6 +596,10 @@ export interface PengajuanCuti {
  * lewat itu hanya Admin/HR yang bisa mengajukan atas nama karyawan.
  */
 export interface PengajuanLembur {
+  /** Diteruskan ke Owner karena di atas batas kewenangan (5 Des 2026). */
+  diteruskanOleh?: string | null;
+  diteruskanPada?: unknown;
+  catatanTeruskan?: string;
   id: string;
   employeeId: string;
   employeeName: string;

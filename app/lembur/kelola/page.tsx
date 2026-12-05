@@ -9,6 +9,14 @@ import { useAuth } from "@/lib/auth";
 import { daftarKaryawanAktif } from "@/lib/data";
 import { ajukanLembur, pantauSemuaLembur, putuskanLembur } from "@/lib/data-lembur";
 import { ambilHariLibur } from "@/lib/data-cuti";
+import KartuBatasKewenangan from "@/components/BatasKewenangan";
+import {
+  BATAS_KOSONG,
+  lemburPerluOwner,
+  pantauBatasKewenangan,
+  teruskanKeOwner,
+  type BatasKewenangan,
+} from "@/lib/data-kewenangan";
 import {
   NAMA_JENIS_LEMBUR,
   NAMA_STATUS_LEMBUR,
@@ -39,8 +47,30 @@ const SUMBER: Record<PengajuanLembur["sumber"], string> = {
 function Isi() {
   const { profile } = useAuth();
   const hariIni = tanggalHariIni();
-  // Finance hanya membaca; keputusan dan pengajuan atas nama tetap HR/Owner/Admin.
-  const bolehMemutuskan = profile?.role === "ADMIN" || profile?.role === "HR" || profile?.role === "OWNER";
+  // Finance (Firda) ikut memutuskan sejak 5 Des 2026 (arahan Ko Freddy: approve
+  // Firda, Owner mengetahui; di atas batas kewenangan → Owner). Pengajuan atas
+  // nama karyawan tetap HR/Owner/Admin.
+  const bolehMemutuskan =
+    profile?.role === "ADMIN" || profile?.role === "HR" || profile?.role === "OWNER" || profile?.role === "FINANCE";
+  const bolehAtasNama = profile?.role === "ADMIN" || profile?.role === "HR" || profile?.role === "OWNER";
+  const [batas, setBatas] = useState<BatasKewenangan>(BATAS_KOSONG);
+  useEffect(() => pantauBatasKewenangan(setBatas), []);
+  const milikSendiri = (p: PengajuanLembur) => !!profile?.employeeId && p.employeeId === profile.employeeId;
+  const [catatanTeruskan, setCatatanTeruskan] = useState("");
+
+  async function teruskan(p: PengajuanLembur) {
+    setSibuk(true);
+    setSalah(null);
+    try {
+      await teruskanKeOwner("overtimeRequests", p.id, profile?.email || "", catatanTeruskan);
+      setPutus(null);
+      setPesan("Pengajuan diteruskan ke Owner untuk disetujui.");
+    } catch {
+      setSalah("Gagal diteruskan. Pastikan Firestore rules terbaru sudah di-Publish.");
+    } finally {
+      setSibuk(false);
+    }
+  }
 
   const [pengajuan, setPengajuan] = useState<PengajuanLembur[]>([]);
   const [karyawan, setKaryawan] = useState<Employee[]>([]);
@@ -158,10 +188,15 @@ function Isi() {
   const aTerlambat =
     aTanggalSah && !(aMasukLibur && selisihHari(hariIni, aTanggal) > 0) && !masihBolehDiajukan(aTanggal, hariIni);
 
+  const jamPutus = Number(jamDisetujui.replace(",", ".")) || 0;
+  const perluOwner = !!putus && lemburPerluOwner(jamPutus, putus.jenis, batas, profile?.role);
+  const sendiriPutus = !!putus && milikSendiri(putus);
+
   return (
     <>
+      <KartuBatasKewenangan batas={batas} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        {bolehMemutuskan && (
+        {bolehAtasNama && (
           <button
             className="btn-utama"
             onClick={() => {
@@ -301,6 +336,11 @@ function Isi() {
                   </td>
                   <td>
                     <span className={`label-status ${warnaStatus(p.status)}`}>{NAMA_STATUS_LEMBUR[p.status]}</span>
+                    {p.status === "DIAJUKAN" && lemburPerluOwner(p.jamLembur, p.jenis, batas, null) && (
+                      <p className="mt-1 text-[10px] font-semibold text-allegro-700">
+                        di atas batas · perlu Owner{p.diteruskanOleh ? ` · diteruskan ${p.diteruskanOleh}` : ""}
+                      </p>
+                    )}
                   </td>
                   <td className="whitespace-nowrap text-right">
                     {bolehMemutuskan && p.status === "DIAJUKAN" && (
@@ -310,6 +350,7 @@ function Isi() {
                           setSalah(null);
                           setPutus(p);
                           setCatatan("");
+                          setCatatanTeruskan("");
                           setJamDisetujui(String(p.jamLembur));
                         }}
                       >
@@ -359,6 +400,33 @@ function Isi() {
               )}
             </div>
 
+            {sendiriPutus && (
+              <Pesan jenis="gagal" isi="Ini pengajuan Anda sendiri. Tidak bisa diputuskan sendiri — menunggu pengelola lain / Owner." />
+            )}
+            {perluOwner && !sendiriPutus && (
+              <div className="rounded-lg border border-kuning-500 bg-kuning-400/20 px-3 py-2 text-xs text-allegro-800">
+                <p>
+                  Jam yang disetujui ({jamPutus} jam) di atas batas kewenangan ({batas.batasLemburJam} jam). Hanya Owner
+                  yang bisa menyetujui. Anda bisa mengurangi jamnya, menolak, atau meneruskannya ke Owner.
+                </p>
+                {putus.diteruskanOleh ? (
+                  <p className="mt-1 font-semibold">Sudah diteruskan oleh {putus.diteruskanOleh}.</p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    <input
+                      className="input-dasar"
+                      placeholder="Catatan untuk Owner (opsional)"
+                      value={catatanTeruskan}
+                      onChange={(e) => setCatatanTeruskan(e.target.value)}
+                    />
+                    <button className="btn-ringan" disabled={sibuk} onClick={() => teruskan(putus)}>
+                      Teruskan ke Owner
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <Field
               label="Jam yang disetujui"
               wajib
@@ -377,10 +445,18 @@ function Isi() {
             </Field>
 
             <div className="flex gap-2">
-              <button className="btn-utama flex-1" disabled={sibuk} onClick={() => simpanKeputusan("DISETUJUI")}>
+              <button
+                className="btn-utama flex-1"
+                disabled={sibuk || perluOwner || sendiriPutus}
+                onClick={() => simpanKeputusan("DISETUJUI")}
+              >
                 Setujui
               </button>
-              <button className="btn-ringan text-bahaya" disabled={sibuk} onClick={() => simpanKeputusan("DITOLAK")}>
+              <button
+                className="btn-ringan text-bahaya"
+                disabled={sibuk || sendiriPutus}
+                onClick={() => simpanKeputusan("DITOLAK")}
+              >
                 Tolak
               </button>
             </div>

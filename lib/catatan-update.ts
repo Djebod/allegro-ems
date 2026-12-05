@@ -28,6 +28,24 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
     tanggal: "2026-12-05",
+    judul: "Finance menyetujui lembur, dan batas kewenangan persetujuan",
+    poin: [
+      {
+        teks: "Kelola lembur: Finance kini bisa menyetujui dan menolak pengakuan lembur, sama seperti cuti (arahan Ko Freddy: approve oleh Finance, Owner mengetahui).",
+        peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
+      },
+      {
+        teks: "Batas kewenangan: di Kelola cuti dan Kelola lembur ada kartu \"Batas kewenangan persetujuan\" yang diisi Finance/Owner, yaitu maksimal hari cuti/izin/sakit dan maksimal jam lembur per pengajuan. Pengajuan di atas batas bertanda \"perlu Owner\" dan hanya bisa disetujui Owner; Finance/pengelola bisa menolak atau menekan \"Teruskan ke Owner\". Selama batas kosong, tidak ada strata.",
+        peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
+      },
+      {
+        teks: "Tidak ada yang bisa menyetujui, menolak, atau menandai diketahui cuti dan lembur miliknya sendiri; pengajuan milik pengelola diputuskan pengelola lain atau Owner.",
+        peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
+      },
+    ],
+  },
+  {
+    tanggal: "2026-12-05",
     judul: "Perubahan data pribadi perlu disetujui Finance",
     poin: [
       {

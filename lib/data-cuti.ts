@@ -12,6 +12,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { dbClient } from "@/lib/firebase";
 import { JATAH_SAKIT, JENIS_CUTI, jatahTahunanUntuk } from "@/lib/cuti";
@@ -264,6 +265,9 @@ export async function putuskanPengajuan(opsi: {
   }
 
   let saldoDipotong = opsi.pengajuan.saldoDipotong;
+  // Satu batch (5 Des 2026): kalau keputusan ditolak rules (mis. di atas
+  // batas kewenangan), saldo tidak ikut terpotong.
+  const batch = writeBatch(db);
 
   if (opsi.status === "DISETUJUI" && !saldoDipotong && opsi.pengajuan.jumlahHari > 0) {
     const ref = doc(db, "leaveBalances", idSaldo(opsi.pengajuan.employeeId, tahun));
@@ -271,13 +275,13 @@ export async function putuskanPengajuan(opsi: {
     if (snap.exists()) {
       const saldo = snap.data() as SaldoCuti;
       if (aturan?.potongSaldo) {
-        await updateDoc(ref, {
+        batch.update(ref, {
           tahunanTerpakai: saldo.tahunanTerpakai + opsi.pengajuan.jumlahHari,
           updatedAt: serverTimestamp(),
         });
         saldoDipotong = true;
       } else if (aturan?.potongSakit) {
-        await updateDoc(ref, {
+        batch.update(ref, {
           sakitTerpakai: saldo.sakitTerpakai + opsi.pengajuan.jumlahHari,
           updatedAt: serverTimestamp(),
         });
@@ -286,7 +290,7 @@ export async function putuskanPengajuan(opsi: {
     }
   }
 
-  await updateDoc(doc(db, "leaveRequests", opsi.pengajuan.id), {
+  batch.update(doc(db, "leaveRequests", opsi.pengajuan.id), {
     status: opsi.status,
     catatanKeputusan: opsi.catatan,
     diputuskanOleh: opsi.oleh,
@@ -296,6 +300,7 @@ export async function putuskanPengajuan(opsi: {
       ? { diketahuiOleh: opsi.oleh, diketahuiPada: serverTimestamp() }
       : {}),
   });
+  await batch.commit();
 }
 
 /** Pembatalan cuti yang sudah disetujui; saldonya dikembalikan. */

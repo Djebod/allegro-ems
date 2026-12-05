@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 11 — ditulis 5 Des 2026 pukul 09.27 WIB
+//  VERSI RULES: 12 — ditulis 5 Des 2026 pukul 09.42 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v12 5 Des 2026 09.42  arahan Ko Freddy: Finance (Firda) memutuskan lembur; batas kewenangan (pengaturanKewenangan/batas: hari cuti & jam lembur) — di atasnya hanya Owner yang menyetujui, pengelola bisa meneruskan ke Owner; tidak ada yang bisa memutuskan cuti/lembur miliknya sendiri; logKewenangan
 //   v11 5 Des 2026 09.27  data pribadi karyawan (HP, alamat, panggilan, rekening, foto) tidak lagi diubah sendiri: lewat ajuanDataKaryawan, disetujui Finance (Owner cadangan), tidak bisa menyetujui milik sendiri; pengelola tidak bisa mengubah data pribadi miliknya sendiri langsung; nominal iuran BPJS hanya Finance
 //   v10 5 Des 2026 09.14  hak per modul tahap 1 (fondasi): jabatanAkses (set modul per jabatan), users.aksesTambah/jabatanId/modulJabatan — semua wajib disertai logHakAkses; modul terkunci (pengguna, hak akses, proyek, payroll bulanan) tidak bisa ditambahkan. Belum ada modul data yang dibuka
 //   v9  5 Des 2026 04.42  hak akses per orang: users.aksesMati hanya diubah Admin dan WAJIB disertai logHakAkses (tidak bisa diubah/dihapus); tidak bisa diisi sendiri saat mendaftar. Ikut: pulang lewat tengah malam (1 Des, pulangKemarinMasihBoleh) kini disalin ke Allegro Project
@@ -1452,6 +1453,50 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- batas kewenangan persetujuan (5 Des 2026, arahan Ko Freddy) ----------
+    // Cuti & lembur disetujui Finance (Firda); di atas batas yang diisi Firda
+    // hanya Owner yang menyetujui. 0 / dokumen belum ada = tanpa batas.
+    function batasKewenangan(kolom) {
+      return exists(/databases/$(database)/documents/pengaturanKewenangan/batas)
+        ? get(/databases/$(database)/documents/pengaturanKewenangan/batas).data.get(kolom, 0)
+        : 0;
+    }
+
+    function dalamKewenangan(nilai, kolom) {
+      return isOwner() || batasKewenangan(kolom) == 0 || nilai <= batasKewenangan(kolom);
+    }
+
+    /** Pengelola meneruskan pengajuan di atas batas ke Owner: hanya jejaknya yang berubah. */
+    function teruskanSah() {
+      return (urusKepegawaian() || isFinance())
+        && resource.data.status == 'DIAJUKAN'
+        && resource.data.employeeId != karyawanSaya()
+        && resource.data.get('diteruskanOleh', null) == null
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['diteruskanOleh', 'diteruskanPada', 'catatanTeruskan', 'updatedAt'])
+        && request.resource.data.diteruskanOleh is string
+        && request.resource.data.diteruskanPada == request.time;
+    }
+
+    match /pengaturanKewenangan/{docId} {
+      allow read: if pegawaiAktif();
+      allow write: if (isFinance() || isOwner())
+        && docId == 'batas'
+        && request.resource.data.batasCutiHari is number && request.resource.data.batasCutiHari >= 0
+        && request.resource.data.batasLemburJam is number && request.resource.data.batasLemburJam >= 0
+        && request.resource.data.diubahOlehUid == request.auth.uid
+        && request.resource.data.diubahPada == request.time;
+    }
+
+    /** Riwayat perubahan batas: hanya ditambah, tidak bisa diubah/dihapus. */
+    match /logKewenangan/{logId} {
+      allow read: if isFinance() || isOwner() || isAdmin();
+      allow create: if (isFinance() || isOwner())
+        && request.resource.data.olehUid == request.auth.uid
+        && request.resource.data.waktu == request.time;
+      allow update, delete: if false;
+    }
+
     match /leaveRequests/{pengajuanId} {
       // Finance membaca (tidak mengubah) untuk rekap bulanan dan payroll.
       allow read: if urusKepegawaian()
@@ -1483,7 +1528,8 @@ service cloud.firestore {
           (
             // Tahap 1: atasan langsung menandai diketahui, sekali saja, selagi menunggu.
             // Finance (Firda) jadi cadangan seperti HR/Admin (27 Okt 2026).
-            (isHR() || isAdmin() || isFinance() || (sudahLogin() && resource.data.atasanId == karyawanSaya()))
+            (((isHR() || isAdmin() || isFinance()) && resource.data.employeeId != karyawanSaya())
+              || (sudahLogin() && resource.data.atasanId == karyawanSaya()))
             && resource.data.get('diketahuiOleh', null) == null
             && resource.data.status == 'DIAJUKAN'
             && request.resource.data.diff(resource.data).affectedKeys()
@@ -1493,11 +1539,18 @@ service cloud.firestore {
             // HR/Admin/Finance menandainya sebagai cadangan dalam tulisan yang sama.
             // Finance (Firda) boleh memutuskan cuti/izin/sakit sejak 27 Okt 2026.
             (urusKepegawaian() || isFinance())
+            // Tidak ada yang memutuskan pengajuannya sendiri (5 Des 2026).
+            && resource.data.employeeId != karyawanSaya()
             && (
               request.resource.data.status != 'DISETUJUI'
               || resource.data.get('diketahuiOleh', null) != null
               || ((isHR() || isAdmin() || isFinance()) && request.resource.data.get('diketahuiOleh', null) != null)
             )
+            // Strata: di atas batas hari, hanya Owner yang menyetujui.
+            && (request.resource.data.status != 'DISETUJUI'
+                || dalamKewenangan(resource.data.jumlahHari, 'batasCutiHari'))
+          ) || (
+            teruskanSah()
           ) || (
             resource.data.employeeId == karyawanSaya()
             && request.resource.data.status == 'DIBATALKAN'
@@ -1606,8 +1659,14 @@ service cloud.firestore {
         && request.resource.data.terlambat == resource.data.terlambat
         && (
           (
-            urusKepegawaian()
+            // Finance (Firda) ikut memutuskan sejak 5 Des 2026 (arahan Ko Freddy).
+            (urusKepegawaian() || isFinance())
+            && resource.data.employeeId != karyawanSaya()
             && request.resource.data.status in ['DISETUJUI', 'DITOLAK']
+            // Strata: jam disetujui di atas batas → hanya Owner. Masuk hari libur tidak dibatasi.
+            && (request.resource.data.status == 'DITOLAK'
+                || request.resource.data.get('jenis', 'LEMBUR') == 'MASUK_LIBUR'
+                || dalamKewenangan(request.resource.data.jamDisetujui, 'batasLemburJam'))
             // Jam yang disetujui tidak boleh melebihi yang diajukan.
             && (
               request.resource.data.status == 'DITOLAK'
@@ -1623,6 +1682,8 @@ service cloud.firestore {
             && (resource.data.employeeId == karyawanSaya()
                 || resource.data.diajukanOleh == emailUser())
           )
+          ||
+          teruskanSah()
         );
 
       allow delete: if false;

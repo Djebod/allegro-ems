@@ -69,7 +69,8 @@ export async function ambilRingkasanTindakan(role: Role, hariIni: string): Promi
           .map((d) => ({ id: d.id, ...(d.data() as Omit<AbsenKantor, "id">) }))
           .sort((a, b) => b.date.localeCompare(a.date));
       }),
-      aman(bolehKepegawaian(role), async () => {
+      // Finance memutuskan cuti (27 Okt) dan lembur (5 Des 2026).
+      aman(bolehKepegawaian(role) || role === "FINANCE", async () => {
         const snap = await getDocs(
           query(collection(db, "leaveRequests"), where("status", "==", "DIAJUKAN"))
         );
@@ -112,7 +113,7 @@ export async function ambilRingkasanTindakan(role: Role, hariIni: string): Promi
         const snap = await getDocs(query(collection(db, "izinKeluar"), where("status", "==", "MENUNGGU")));
         return snap.docs.map((d) => ({ employeeName: String(d.data().employeeName || "") }));
       }),
-      aman(bolehKepegawaian(role), async () => {
+      aman(bolehKepegawaian(role) || role === "FINANCE", async () => {
         const snap = await getDocs(
           query(collection(db, "overtimeRequests"), where("status", "==", "DIAJUKAN"))
         );
