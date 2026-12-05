@@ -37,6 +37,7 @@ import {
   STATUS_PTKP,
 } from "@/lib/constants";
 import { tanggalHariIni } from "@/lib/absensi";
+import { sinkronJatahTahunan } from "@/lib/data-cuti";
 import type {
   Employee,
   JenisKelamin,
@@ -974,9 +975,23 @@ function Isi({ kode }: { kode: string }) {
                   bankAccountNumber: uData.bankAccountNumber || "",
                   bankAccountName: uData.bankAccountName || "",
                 });
+                // Tanggal masuk berubah → jatah cuti tahun ini ikut dihitung ulang
+                let catatanCuti = "";
+                if ((uData.joinDate || "") !== (karyawan?.joinDate || "")) {
+                  try {
+                    const jatah = await sinkronJatahTahunan(
+                      { id: kode, joinDate: uData.joinDate || "" },
+                      new Date().getFullYear(),
+                      profile?.email || ""
+                    );
+                    if (jatah !== null) catatanCuti = ` Jatah cuti ${new Date().getFullYear()} dihitung ulang: ${jatah} hari.`;
+                  } catch {
+                    catatanCuti = " Jatah cuti belum terhitung ulang; tekan Hitung ulang jatah di Kelola cuti → Saldo.";
+                  }
+                }
                 await muatKaryawan();
                 setBukaUbah(false);
-                setPesan("Data karyawan diperbarui.");
+                setPesan("Data karyawan diperbarui." + catatanCuti);
               } catch (e) {
                 // Pesan asli ikut ditampilkan supaya penolakan rules dan
                 // galat data bisa dibedakan tanpa membuka konsol browser.

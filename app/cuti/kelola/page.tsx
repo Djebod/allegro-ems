@@ -14,9 +14,10 @@ import {
   pantauSaldo,
   putuskanPengajuan,
   siapkanSaldo,
+  sinkronJatahTahunan,
   ubahSaldo,
 } from "@/lib/data-cuti";
-import { JENIS_CUTI, sisaSakit, sisaTahunan } from "@/lib/cuti";
+import { JENIS_CUTI, jatahTahunanUntuk, sisaSakit, sisaTahunan } from "@/lib/cuti";
 import { tanggalPendek } from "@/lib/absensi";
 import type { Employee, PengajuanCuti, SaldoCuti, StatusPengajuan } from "@/types";
 
@@ -63,6 +64,18 @@ function Isi() {
   const terlihat = useMemo(
     () => (saring === "SEMUA" ? pengajuan : pengajuan.filter((p) => p.status === saring)),
     [pengajuan, saring]
+  );
+
+  /** Kartu yang jatahnya berbeda dengan hitungan dari tanggal masuk saat ini. */
+  const jatahBeda = useMemo(
+    () =>
+      saldo
+        .map((s) => {
+          const k = karyawan.find((x) => x.id === s.employeeId);
+          return k && k.status === "ACTIVE" && k.joinDate ? { s, k, jatah: jatahTahunanUntuk(k.joinDate, tahun) } : null;
+        })
+        .filter((x): x is { s: SaldoCuti; k: Employee; jatah: number } => !!x && x.jatah !== x.s.jatahTahunan),
+    [saldo, karyawan, tahun]
   );
 
   const belumPunyaSaldo = useMemo(
@@ -262,6 +275,43 @@ function Isi() {
                 }}
               >
                 Buat kartu cuti {tahun}
+              </button>
+            </div>
+          )}
+
+          {jatahBeda.length > 0 && (
+            <div className="kartu mb-4">
+              <p className="text-sm text-ink">
+                {jatahBeda.length} kartu cuti {tahun} jatahnya belum sesuai tanggal masuk di Data karyawan.
+              </p>
+              <p className="mt-1 text-xs text-muted">
+                {jatahBeda
+                  .slice(0, 6)
+                  .map((x) => `${x.s.employeeName}: ${x.s.jatahTahunan} → ${x.jatah}`)
+                  .join(" · ")}
+                {jatahBeda.length > 6 ? " · …" : ""}. Cuti terpakai dan penyesuaian tidak berubah. Jatah yang
+                pernah diubah manual juga ikut dihitung ulang.
+              </p>
+              <button
+                className="btn-utama mt-3"
+                disabled={sibuk}
+                onClick={async () => {
+                  if (!window.confirm(`Hitung ulang jatah cuti ${jatahBeda.length} karyawan dari tanggal masuknya?`)) return;
+                  setSibuk(true);
+                  try {
+                    let n = 0;
+                    for (const x of jatahBeda) {
+                      if ((await sinkronJatahTahunan(x.k, tahun, profile?.email || "")) !== null) n++;
+                    }
+                    setPesan(`Jatah cuti ${n} karyawan dihitung ulang dari tanggal masuk.`);
+                  } catch {
+                    setSalah("Sebagian jatah gagal dihitung ulang. Periksa koneksi lalu coba lagi.");
+                  } finally {
+                    setSibuk(false);
+                  }
+                }}
+              >
+                Hitung ulang jatah dari tanggal masuk
               </button>
             </div>
           )}

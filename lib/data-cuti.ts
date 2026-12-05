@@ -132,6 +132,35 @@ export async function siapkanSaldo(karyawan: Employee, tahun: number, oleh: stri
   });
 }
 
+/**
+ * Hitung ulang jatah tahunan dari tanggal masuk untuk kartu yang SUDAH ada
+ * (5 Des 2026). siapkanSaldo hanya menghitung sekali saat kartu dibuat;
+ * kartu 2026 dibuat 8 Okt ketika tanggal masuk hampir semua staf masih
+ * kosong, sehingga jatahnya 0 dan tidak ikut berubah saat tanggal masuk
+ * diisi belakangan. Terpakai dan penyesuaian tidak disentuh.
+ * Mengembalikan jatah baru, atau null bila kartu belum ada / sudah sesuai.
+ */
+export async function sinkronJatahTahunan(
+  karyawan: Pick<Employee, "id" | "joinDate">,
+  tahun: number,
+  oleh: string
+): Promise<number | null> {
+  // Tanggal masuk kosong tidak pernah jadi alasan menurunkan jatah ke 0:
+  // jatah yang diisi manual untuk orang tanpa tanggal masuk tetap aman.
+  if (!karyawan.joinDate) return null;
+  const ref = doc(dbClient(), "leaveBalances", idSaldo(karyawan.id, tahun));
+  const ada = await getDoc(ref);
+  if (!ada.exists()) return null;
+  const jatah = jatahTahunanUntuk(karyawan.joinDate, tahun);
+  if (Number(ada.data().jatahTahunan) === jatah) return null;
+  await updateDoc(ref, {
+    jatahTahunan: jatah,
+    catatan: `Jatah dihitung ulang dari tanggal masuk ${karyawan.joinDate || "(kosong)"} oleh ${oleh}`,
+    updatedAt: serverTimestamp(),
+  });
+  return jatah;
+}
+
 export async function ubahSaldo(
   saldoId: string,
   ubahan: Partial<Pick<SaldoCuti, "jatahTahunan" | "penyesuaian" | "jatahSakit" | "catatan">>

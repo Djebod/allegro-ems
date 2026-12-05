@@ -28,6 +28,20 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
     tanggal: "2026-12-05",
+    judul: "Jatah cuti ikut tanggal masuk yang diisi belakangan",
+    poin: [
+      {
+        teks: "Mengisi atau mengubah Tanggal masuk di Data karyawan kini langsung menghitung ulang jatah cuti tahun berjalan (0 di tahun masuk, prorata di tahun kedua, 12 sesudahnya). Dulu jatah hanya dihitung sekali saat kartu cuti dibuat, sehingga tetap 0 walau tanggal masuk sudah diisi.",
+        peran: PENGELOLA,
+      },
+      {
+        teks: "Kelola cuti → Saldo: bila ada kartu yang jatahnya belum sesuai tanggal masuk, muncul tombol \"Hitung ulang jatah dari tanggal masuk\" untuk membetulkan semuanya sekaligus. Cuti terpakai dan penyesuaian tidak berubah.",
+        peran: PENGELOLA,
+      },
+    ],
+  },
+  {
+    tanggal: "2026-12-05",
     judul: "Hak akses per orang",
     poin: [
       {
