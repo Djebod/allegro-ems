@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 9 — ditulis 5 Des 2026 pukul 04.42 WIB
+//  VERSI RULES: 10 — ditulis 5 Des 2026 pukul 09.14 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v10 5 Des 2026 09.14  hak per modul tahap 1 (fondasi): jabatanAkses (set modul per jabatan), users.aksesTambah/jabatanId/modulJabatan — semua wajib disertai logHakAkses; modul terkunci (pengguna, hak akses, proyek, payroll bulanan) tidak bisa ditambahkan. Belum ada modul data yang dibuka
 //   v9  5 Des 2026 04.42  hak akses per orang: users.aksesMati hanya diubah Admin dan WAJIB disertai logHakAkses (tidak bisa diubah/dihapus); tidak bisa diisi sendiri saat mendaftar. Ikut: pulang lewat tengah malam (1 Des, pulangKemarinMasihBoleh) kini disalin ke Allegro Project
 //   v8  3 Nov 2026 09.00  [ADMIN PROYEK] apKasbonPekerja baru: kasbon pekerja (uang yang sudah ditransfer ke mandor), otomatis dari transfer GAJI dibayar atau manual berbukti + diverifikasi atasan, tidak bisa dihapus hanya dicoret
 //   v7 2 Nov 2026 10.30  [ADMIN PROYEK] angka RAB hanya Super Admin/Direksi/Head Admin/QS: apRabHarga baru, apRabItems/apRabHeaders tanpa angka, BAST tanpa nilai, prospek & draft RAB hanya level admin
@@ -83,23 +84,53 @@ service cloud.firestore {
     function isOwner()   { return berperan('OWNER'); }
 
     /**
-     * Hak akses per orang (5 Des 2026): users.aksesMati = menu yang dimatikan
-     * dari bawaan peran. Boleh tetap sama, atau berubah HANYA bila dalam batch
-     * yang sama ditulis satu logHakAkses baru untuk akun ini dengan isi yang
-     * sama. Tanpa log, perubahan ditolak — mencegah fraud lewat Console.
+     * Hak akses per orang (5 Des 2026). Kolom akses di users:
+     *   aksesMati    = menu yang dimatikan dari bawaan peran / jabatan
+     *   aksesTambah  = modul tambahan pribadi di luar peran
+     *   jabatanId    = jabatanAkses/{id}; modulnya DISALIN ke modulJabatan
+     * Boleh tetap sama, atau berubah HANYA bila dalam batch yang sama ditulis
+     * satu logHakAkses baru untuk akun ini yang isinya sama persis. Tanpa log,
+     * perubahan ditolak — mencegah fraud lewat Console.
      */
+    function modulTerkunciTambah() {
+      return ['/admin/users', '/admin/hak-akses', '/admin/proyek', '/payroll-bulanan'];
+    }
+
+    function kolomAkses(d) {
+      return [d.get('aksesMati', []), d.get('aksesTambah', []), d.get('jabatanId', ''), d.get('modulJabatan', [])];
+    }
+
+    /** modulJabatan wajib salinan persis modul jabatannya (atau kosong tanpa jabatan). */
+    function jabatanCocok(n) {
+      return (n.get('jabatanId', '') == '' && n.get('modulJabatan', []) == [])
+        || (n.get('jabatanId', '') is string && n.get('jabatanId', '') != ''
+            && getAfter(/databases/$(database)/documents/jabatanAkses/$(n.get('jabatanId', ''))).data.modul
+                 == n.get('modulJabatan', []));
+    }
+
+    function logAksesSesuai(L, uid, n) {
+      return L.get('jenis', 'AKUN') == 'AKUN'
+        && L.targetUid == uid
+        && L.matiBaru == n.get('aksesMati', [])
+        && L.get('tambahBaru', []) == n.get('aksesTambah', [])
+        && L.get('jabatanBaru', '') == n.get('jabatanId', '')
+        && L.get('modulJabatanBaru', []) == n.get('modulJabatan', []);
+    }
+
     function aksesBerubahSah(uid) {
-      let baru = request.resource.data.get('aksesMati', []);
-      let id = request.resource.data.get('aksesLogId', '');
-      return (baru == resource.data.get('aksesMati', [])
+      let n = request.resource.data;
+      let id = n.get('aksesLogId', '');
+      return (kolomAkses(n) == kolomAkses(resource.data)
               && id == resource.data.get('aksesLogId', ''))
-        || (baru is list && baru.size() <= 60
+        || (n.get('aksesMati', []) is list && n.get('aksesMati', []).size() <= 60
+            && n.get('aksesTambah', []) is list && n.get('aksesTambah', []).size() <= 60
+            && n.get('modulJabatan', []) is list
+            && !n.get('aksesTambah', []).hasAny(modulTerkunciTambah())
+            && jabatanCocok(n)
             && id is string && id.size() > 0
             && id != resource.data.get('aksesLogId', '')
             && !exists(/databases/$(database)/documents/logHakAkses/$(id))
-            && existsAfter(/databases/$(database)/documents/logHakAkses/$(id))
-            && getAfter(/databases/$(database)/documents/logHakAkses/$(id)).data.targetUid == uid
-            && getAfter(/databases/$(database)/documents/logHakAkses/$(id)).data.matiBaru == baru);
+            && logAksesSesuai(getAfter(/databases/$(database)/documents/logHakAkses/$(id)).data, uid, n));
     }
 
     /** Data karyawan (tambah/ubah/KTP/tarif/penugasan): Admin dan Finance (Firda, 27 Okt 2026). */
@@ -206,6 +237,9 @@ service cloud.firestore {
         && request.resource.data.get('proyekKlien', []).size() == 0
         // Hak akses per orang tidak boleh diisi sendiri saat mendaftar.
         && request.resource.data.get('aksesMati', []) == []
+        && request.resource.data.get('aksesTambah', []) == []
+        && request.resource.data.get('jabatanId', '') == ''
+        && request.resource.data.get('modulJabatan', []) == []
         && request.resource.data.get('aksesLogId', '') == ''
         // Sambungan karyawan menentukan data siapa yang boleh dibaca
         // (slip, absen, cuti), jadi tidak boleh diisi sendiri saat mendaftar.
@@ -269,23 +303,59 @@ service cloud.firestore {
     // karyawan yang disambungkan. ID dokumen = email huruf kecil.
     // Dipakai sekali saat login pertama, lalu dihapus pemiliknya.
     /**
-     * Log hak akses per orang (5 Des 2026). Ditulis Admin bersamaan dengan
-     * perubahan users.aksesMati (lihat aksesBerubahSah). Isinya harus jujur:
-     * "sebelum" = aksesMati saat ini, pengubah = yang login, waktu = server.
-     * Tidak bisa diubah atau dihapus oleh siapa pun.
+     * Log hak akses (5 Des 2026). Ditulis Admin bersamaan dengan perubahan
+     * kolom akses users (jenis AKUN, lihat aksesBerubahSah) atau jabatanAkses
+     * (jenis JABATAN). Isinya harus jujur: keadaan "sebelum" = data saat ini,
+     * pengubah = yang login, waktu = server. Tidak bisa diubah atau dihapus.
      */
+    function logAkunSah(id) {
+      let d = request.resource.data;
+      let u = get(/databases/$(database)/documents/users/$(d.targetUid)).data;
+      return d.targetUid is string
+        && d.matiBaru is list
+        && d.matiLama == u.get('aksesMati', [])
+        && d.get('tambahLama', []) == u.get('aksesTambah', [])
+        && d.get('jabatanLama', '') == u.get('jabatanId', '')
+        && getAfter(/databases/$(database)/documents/users/$(d.targetUid)).data.get('aksesLogId', '') == id;
+    }
+
+    function logJabatanSah(id) {
+      let d = request.resource.data;
+      return d.jabatanId is string && d.jabatanId.size() > 0
+        && d.modulBaru is list
+        && getAfter(/databases/$(database)/documents/jabatanAkses/$(d.jabatanId)).data.get('aksesLogId', '') == id;
+    }
+
     match /logHakAkses/{id} {
       allow read: if isAdmin() || isOwner();
       allow create: if isAdmin()
         && request.resource.data.olehUid == request.auth.uid
         && request.resource.data.olehEmail == emailUser()
         && request.resource.data.waktu == request.time
-        && request.resource.data.targetUid is string
-        && request.resource.data.matiBaru is list
-        && request.resource.data.matiLama
-             == get(/databases/$(database)/documents/users/$(request.resource.data.targetUid)).data.get('aksesMati', [])
-        && getAfter(/databases/$(database)/documents/users/$(request.resource.data.targetUid)).data.get('aksesLogId', '') == id;
+        && ((request.resource.data.get('jenis', 'AKUN') == 'AKUN' && logAkunSah(id))
+            || (request.resource.data.get('jenis', 'AKUN') == 'JABATAN' && logJabatanSah(id)));
       allow update, delete: if false;
+    }
+
+    /**
+     * Jabatan = set modul bawaan (hak per modul, pilihan B Reinaldo 5 Des 2026).
+     * Hanya Admin, wajib disertai logHakAkses jenis JABATAN di batch yang sama.
+     * Modul terkunci tidak boleh masuk. Tidak bisa dihapus (riwayat tetap utuh).
+     */
+    match /jabatanAkses/{jabatanId} {
+      allow read: if pegawaiAktif();
+      allow create, update: if isAdmin()
+        && request.resource.data.nama is string
+        && request.resource.data.nama.size() > 0 && request.resource.data.nama.size() <= 60
+        && request.resource.data.modul is list && request.resource.data.modul.size() <= 60
+        && !request.resource.data.modul.hasAny(modulTerkunciTambah())
+        && request.resource.data.aksesLogId is string && request.resource.data.aksesLogId.size() > 0
+        && (resource == null || request.resource.data.aksesLogId != resource.data.get('aksesLogId', ''))
+        && !exists(/databases/$(database)/documents/logHakAkses/$(request.resource.data.aksesLogId))
+        && getAfter(/databases/$(database)/documents/logHakAkses/$(request.resource.data.aksesLogId)).data.get('jenis', '') == 'JABATAN'
+        && getAfter(/databases/$(database)/documents/logHakAkses/$(request.resource.data.aksesLogId)).data.jabatanId == jabatanId
+        && getAfter(/databases/$(database)/documents/logHakAkses/$(request.resource.data.aksesLogId)).data.modulBaru == request.resource.data.modul;
+      allow delete: if false;
     }
 
     match /undangan/{email} {

@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth, berandaUntuk } from "@/lib/auth";
-import { alamatDimatikan } from "@/lib/menu";
+import { alamatDimatikan, alamatTambahan } from "@/lib/menu";
 import type { Role, RoleOrPending } from "@/types";
 
 /**
@@ -39,6 +39,8 @@ export default function Guard({
     }
     const role = profile?.role ?? null;
     const aktif = profile?.status === "ACTIVE";
+    // Halaman di luar peran yang dibuka lewat jabatan / tambahan modul
+    if (aktif && role && role !== "PENDING" && alamatTambahan(pathname, profile)) return;
     if (!aktif || !role || role === "PENDING" || !izinkan.includes(role)) {
       router.replace(tujuanPulang(aktif ? role : "PENDING", profile?.aksesMati));
       return;
@@ -58,6 +60,7 @@ export default function Guard({
   }
 
   const role = profile.role;
+  if (profile.status === "ACTIVE" && role !== "PENDING" && alamatTambahan(pathname, profile)) return <>{children}</>;
   if (profile.status !== "ACTIVE" || role === "PENDING" || !izinkan.includes(role)) {
     return null;
   }

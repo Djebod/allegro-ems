@@ -108,38 +108,99 @@ export const MENU: GrupMenu[] = [
 ];
 
 /* =========================================================
-   HAK AKSES PER ORANG (5 Des 2026, pola dari Fortress)
+   HAK AKSES PER ORANG
    ---------------------------------------------------------
-   users/{uid}.aksesMati = daftar href menu yang DIMATIKAN dari bawaan
-   perannya. Kosong / tidak ada = persis bawaan peran, jadi akun lama
-   tidak berubah apa pun. Tahap 1 hanya bisa MENGURANGI: menyalakan menu
-   di luar peran belum bisa, karena rules Firestore masih membaca peran.
+   Tahap 1 (5 Des 2026, pola Fortress): users.aksesMati = href menu yang
+   DIMATIKAN dari bawaan peran.
+   Hak per modul penuh (pilihan B Reinaldo, 5 Des 2026): tiap akun bisa
+   punya JABATAN (jabatanAkses/{id}, modulnya disalin ke users.modulJabatan)
+   dan tambahan pribadi (users.aksesTambah). Akses akhir:
+       bawaan peran ∪ modul jabatan ∪ tambahan − yang dimatikan
+   Modul di luar peran baru berlaku bila sudah masuk MODUL_SIAP_TAMBAH,
+   yaitu setelah rules data modul itu ditulis ulang untuk membaca modul
+   (bukan hanya peran). Sebelum itu menunya tidak dimunculkan, supaya
+   tidak ada menu yang terbuka tapi datanya ditolak.
    Menyembunyikan menu tetap soal tampilan; penjagaan data di rules.
 ========================================================= */
 
-/** Menu yang selalu mengikuti peran, supaya tidak ada yang terkunci di luar. */
+/** Menu yang selalu mengikuti peran (tidak bisa dimatikan), supaya tidak ada yang terkunci di luar. */
 export const AKSES_TERKUNCI = ["/beranda", "/catatan-update", "/admin/users", "/admin/hak-akses"];
 
-/** Sama dengan batas di rules (aksesMati.size() <= 60). */
+/**
+ * Modul yang TIDAK BISA ditambahkan di luar peran. Pengguna/Hak akses/Proyek:
+ * pemegangnya bisa menaikkan akses sendiri. Payroll bulanan: hanya Finance &
+ * Owner (rapat 27 Okt 2026). Sama dengan daftar di rules (modulTerkunciTambah).
+ */
+export const MODUL_TERKUNCI_TAMBAH = ["/admin/users", "/admin/hak-akses", "/admin/proyek", "/payroll-bulanan"];
+
+/**
+ * Modul yang rules datanya sudah membaca hak per modul, sehingga aman
+ * ditambahkan ke orang di luar perannya. Diisi bertahap (tahap 2).
+ */
+export const MODUL_SIAP_TAMBAH: string[] = [];
+
+/** Sama dengan batas di rules (size() <= 60). */
 export const BATAS_AKSES_MATI = 60;
 
-/** Bersihkan isian aksesMati: hanya href menu yang dikenal, tanpa yang terkunci, urut, unik. */
-export function normalAksesMati(x: unknown): string[] {
+/** Data akses yang dibaca dari profil users/{uid}. */
+export interface ProfilAkses {
+  role?: RoleOrPending | null;
+  aksesMati?: string[];
+  aksesTambah?: string[];
+  modulJabatan?: string[];
+}
+
+const SEMUA_HREF = (): Set<string> => new Set(MENU.flatMap((g) => g.item.map((i) => i.href)));
+
+function bersihkan(x: unknown, buang: string[]): string[] {
   if (!Array.isArray(x)) return [];
-  const dikenal = new Set(MENU.flatMap((g) => g.item.map((i) => i.href)));
+  const dikenal = SEMUA_HREF();
   const hasil = new Set<string>();
   x.forEach((k) => {
     const h = String(k || "").trim();
-    if (dikenal.has(h) && !AKSES_TERKUNCI.includes(h)) hasil.add(h);
+    if (dikenal.has(h) && !buang.includes(h)) hasil.add(h);
   });
   return Array.from(hasil).sort().slice(0, BATAS_AKSES_MATI);
+}
+
+/** Bersihkan isian aksesMati: hanya href menu yang dikenal, tanpa yang terkunci, urut, unik. */
+export function normalAksesMati(x: unknown): string[] {
+  return bersihkan(x, AKSES_TERKUNCI);
+}
+
+/** Bersihkan daftar modul tambahan / modul jabatan: tanpa modul yang terkunci untuk ditambahkan. */
+export function normalModul(x: unknown): string[] {
+  return bersihkan(x, MODUL_TERKUNCI_TAMBAH);
 }
 
 function menuMati(href: string, aksesMati?: string[] | null): boolean {
   return !AKSES_TERKUNCI.includes(href) && !!aksesMati && aksesMati.includes(href);
 }
 
-/** Menu bawaan sebuah peran (sebelum dikurangi hak akses per orang). */
+/** Apakah href termasuk bawaan peran. */
+export function bawaanPeran(role: RoleOrPending | null | undefined, href: string): boolean {
+  if (!role || role === "PENDING") return false;
+  return MENU.some((g) => g.item.some((i) => i.href === href && i.peran.includes(role)));
+}
+
+/** Modul di luar peran yang SEDANG berlaku untuk orang ini (jabatan + tambahan, yang sudah siap). */
+export function modulTambahanBerlaku(p: ProfilAkses | null | undefined): Set<string> {
+  const hasil = new Set<string>();
+  if (!p || !p.role || p.role === "PENDING") return hasil;
+  normalModul([...(p.modulJabatan || []), ...(p.aksesTambah || [])]).forEach((h) => {
+    if (MODUL_SIAP_TAMBAH.includes(h) && !menuMati(h, p.aksesMati) && !bawaanPeran(p.role, h)) hasil.add(h);
+  });
+  return hasil;
+}
+
+/** Apakah orang ini boleh membuka modul (href menu) tersebut. */
+export function punyaModul(p: ProfilAkses | null | undefined, href: string): boolean {
+  if (!p || !p.role || p.role === "PENDING") return false;
+  if (bawaanPeran(p.role, href)) return !menuMati(href, p.aksesMati);
+  return modulTambahanBerlaku(p).has(href);
+}
+
+/** Menu bawaan sebuah peran (sebelum hak akses per orang). */
 export function menuBawaanPeran(role: RoleOrPending | null | undefined): GrupMenu[] {
   if (!role || role === "PENDING") return [];
   return MENU.map((g) => ({ ...g, item: g.item.filter((i) => i.peran.includes(role)) })).filter(
@@ -147,22 +208,16 @@ export function menuBawaanPeran(role: RoleOrPending | null | undefined): GrupMen
   );
 }
 
-/** Menu yang boleh dilihat satu orang: bawaan perannya dikurangi yang dimatikan. Grup kosong dibuang. */
-export function menuUntuk(role: RoleOrPending | null | undefined, aksesMati?: string[] | null): GrupMenu[] {
-  return menuBawaanPeran(role)
-    .map((g) => ({ ...g, item: g.item.filter((i) => !menuMati(i.href, aksesMati)) }))
-    .filter((g) => g.item.length > 0);
+/** Menu yang boleh dilihat satu orang. Grup kosong dibuang. */
+export function menuUntuk(p: ProfilAkses | null | undefined): GrupMenu[] {
+  return MENU.map((g) => ({ ...g, item: g.item.filter((i) => punyaModul(p, i.href)) })).filter(
+    (g) => g.item.length > 0
+  );
 }
 
 /** Dipakai kotak "Perlu tindakan": tautan hanya dipasang kalau halamannya boleh dibuka. */
-export function bolehBuka(
-  role: RoleOrPending | null | undefined,
-  href: string,
-  aksesMati?: string[] | null
-): boolean {
-  if (!role || role === "PENDING") return false;
-  if (menuMati(href, aksesMati)) return false;
-  return MENU.some((g) => g.item.some((i) => i.href === href && i.peran.includes(role)));
+export function bolehBuka(p: ProfilAkses | null | undefined, href: string): boolean {
+  return punyaModul(p, href);
 }
 
 /** Menu pemilik sebuah alamat halaman (yang paling spesifik), atau null. */
@@ -180,6 +235,12 @@ export function menuDariAlamat(pathname: string): string | null {
 export function alamatDimatikan(pathname: string, aksesMati?: string[] | null): boolean {
   const h = menuDariAlamat(pathname);
   return !!h && menuMati(h, aksesMati);
+}
+
+/** Apakah halaman di alamat ini dibuka untuk orang tersebut lewat jabatan / tambahan. */
+export function alamatTambahan(pathname: string, p: ProfilAkses | null | undefined): boolean {
+  const h = menuDariAlamat(pathname);
+  return !!h && modulTambahanBerlaku(p).has(h);
 }
 
 /** Label menu untuk log dan tampilan, mis. "Keuangan › Kasbon". */

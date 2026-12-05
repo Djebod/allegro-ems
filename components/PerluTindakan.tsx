@@ -29,7 +29,7 @@ function Baris({
   tujuan?: string;
 }) {
   const { profile } = useAuth();
-  const bisa = bolehBuka(profile?.role, href, profile?.aksesMati);
+  const bisa = bolehBuka(profile, href);
   const isi = (
     <div className="flex items-center justify-between gap-3 py-2.5">
       <div className="min-w-0">

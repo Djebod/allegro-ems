@@ -29,7 +29,13 @@ export interface AppUser {
   status: UserStatus;
   /** Href menu yang dimatikan dari bawaan peran (lib/menu.ts). Kosong = bawaan. */
   aksesMati?: string[];
-  /** Id dokumen logHakAkses terakhir; rules mewajibkannya tiap aksesMati berubah. */
+  /** Modul tambahan pribadi di luar peran (hak per modul, 5 Des 2026). */
+  aksesTambah?: string[];
+  /** Jabatan dari jabatanAkses/{id}; modulnya DISALIN ke modulJabatan supaya rules cukup membaca profil. */
+  jabatanId?: string;
+  jabatanNama?: string;
+  modulJabatan?: string[];
+  /** Id dokumen logHakAkses terakhir; rules mewajibkannya tiap kolom akses berubah. */
   aksesLogId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;

@@ -28,6 +28,24 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
     tanggal: "2026-12-05",
+    judul: "Hak akses: jabatan dan tambahan modul (tahap 1)",
+    poin: [
+      {
+        teks: "Sistem → Hak akses punya tab baru \"Jabatan\": buat jabatan (mis. Staf Admin, Supervisor) beserta modul bawaannya, lalu pilih jabatan itu di akun seseorang. Mengubah modul jabatan langsung berlaku untuk semua akun berjabatan itu.",
+        peran: ["ADMIN"],
+      },
+      {
+        teks: "Di Pengaturan per akun kini bisa memilih jabatan, menambah modul satu per satu di luar perannya, atau mematikannya. Modul di luar peran dibuka bertahap: yang pengamanan datanya belum selesai bertanda \"belum bisa ditambahkan\" (atau \"aktif setelah modul siap\" bila dari jabatan). Pengguna dan peran, Hak akses, Proyek dan section, dan Payroll bulanan tidak bisa ditambahkan.",
+        peran: ["ADMIN"],
+      },
+      {
+        teks: "Perubahan jabatan dan tambahan modul ikut tercatat di Log perubahan dan tidak bisa dihapus.",
+        peran: ["ADMIN", "OWNER"],
+      },
+    ],
+  },
+  {
+    tanggal: "2026-12-05",
     judul: "Jatah cuti ikut tanggal masuk yang diisi belakangan",
     poin: [
       {
