@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 12 — ditulis 5 Des 2026 pukul 09.42 WIB
+//  VERSI RULES: 13 — ditulis 8 Des 2026 pukul 17.30 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v13 8 Des 2026 17.30  [ADMIN PROYEK] section RAB: beberapa RAB per proyek (bagianId), upload Excel pengganti per section (IMPOR_ULANG) & section baru lahir MENUNGGU + alasan, disetujui Direksi/Head Admin yang bukan pengunggahnya; Planner boleh upload RAB (menulis angka hanya untuk ajuannya sendiri, tetap tidak bisa membaca apRabHarga); apRabBagian (judul, ditagih/tidak + ajuan & keputusan oleh orang lain) & apRabBagianLog (tambah-saja); versi RAB hanya bisa dihidupkan lewat persetujuan
 //   v12 5 Des 2026 09.42  arahan Ko Freddy: Finance (Firda) memutuskan lembur; batas kewenangan (pengaturanKewenangan/batas: hari cuti & jam lembur) — di atasnya hanya Owner yang menyetujui, pengelola bisa meneruskan ke Owner; tidak ada yang bisa memutuskan cuti/lembur miliknya sendiri; logKewenangan
 //   v11 5 Des 2026 09.27  data pribadi karyawan (HP, alamat, panggilan, rekening, foto) tidak lagi diubah sendiri: lewat ajuanDataKaryawan, disetujui Finance (Owner cadangan), tidak bisa menyetujui milik sendiri; pengelola tidak bisa mengubah data pribadi miliknya sendiri langsung; nominal iuran BPJS hanya Finance
 //   v10 5 Des 2026 09.14  hak per modul tahap 1 (fondasi): jabatanAkses (set modul per jabatan), users.aksesTambah/jabatanId/modulJabatan — semua wajib disertai logHakAkses; modul terkunci (pengguna, hak akses, proyek, payroll bulanan) tidak bisa ditambahkan. Belum ada modul data yang dibuka
@@ -1939,7 +1940,23 @@ service cloud.firestore {
 
     // ---------- apRabHeaders (satu dokumen per import RAB) ----------
     function bolehImportRab() {
-      return atasanProyek() || berperanProyek(['QS']);
+      // Planner ikut meng-upload RAB sejak 8 Des 2026 (section RAB, permintaan Reinaldo).
+      return atasanProyek() || berperanProyek(['QS', 'PLANNER']);
+    }
+    /** Section baru / upload pengganti diputuskan Direksi atau Head Admin (8 Des 2026). */
+    function penyetujuRabBagian() {
+      return direksiProyek() || berperanProyek(['HEAD_ADMIN']);
+    }
+    /** Mengajukan section "tidak ditagih" ke klien: Planner / Head Admin (8 Des 2026). */
+    function pengajuTagihRab() {
+      return superProyek() || berperanProyek(['SUPER_ADMIN', 'HEAD_ADMIN', 'PLANNER']);
+    }
+    /** Ajuan yang wajib disetujui orang lain: lahir MENUNGGU, tidak aktif, beralasan, atas nama pengunggahnya. */
+    function ajuanRabSah(d) {
+      return d.get('status', '') == 'MENUNGGU'
+        && d.aktif == false
+        && d.get('alasan', '') is string && d.get('alasan', '').size() >= 5
+        && d.get('importedBy', '') is string && d.get('importedBy', '').lower() == emailUser();
     }
     /** Angka RAB & turunannya: hanya Super Admin, Direksi, Head Admin, QS (v7, 2 Nov 2026). */
     function hargaRab() {
@@ -1978,7 +1995,12 @@ service cloud.firestore {
               && (request.resource.data.get('sumber', '') != 'REVISI'
                   || (atasanProyek()
                       && request.resource.data.status == 'MENUNGGU'
-                      && request.resource.data.aktif == false)))
+                      && request.resource.data.aktif == false))
+              // Section RAB (8 Des 2026): upload pengganti (IMPOR_ULANG) dan RAB section
+              // baru (bagianId selain UTAMA) tidak langsung berlaku.
+              && ((request.resource.data.get('sumber', '') != 'IMPOR_ULANG'
+                    && request.resource.data.get('bagianId', 'UTAMA') == 'UTAMA')
+                  || ajuanRabSah(request.resource.data)))
             // RAB Kedua (31 Okt 2026): daftar tambah/kurang terpisah dari RAB pertama.
             // Lahir MENUNGGU, tidak pernah aktif, wajib alasan; disetujui Direksi.
             || (request.resource.data.get('sumber', '') == 'RAB_KEDUA'
@@ -2003,10 +2025,20 @@ service cloud.firestore {
         && request.resource.data.get('totalKurang', null) == resource.data.get('totalKurang', null)
         && request.resource.data.jumlahItem == resource.data.jumlahItem
         && request.resource.data.get('sumber', '') == resource.data.get('sumber', '')
-        // Revisi yang belum disetujui / ditolak hanya bisa diputuskan Direksi,
-        // dan yang ditolak tidak bisa dihidupkan lagi.
+        && request.resource.data.get('bagianId', '') == resource.data.get('bagianId', '')
+        && request.resource.data.get('importedBy', '') == resource.data.get('importedBy', '')
+        // Versi RAB hanya bisa DIHIDUPKAN lewat persetujuan ajuan (8 Des 2026);
+        // mematikan versi lama tetap boleh.
+        && (request.resource.data.aktif == resource.data.aktif
+            || request.resource.data.aktif == false
+            || (resource.data.get('status', '') == 'MENUNGGU' && request.resource.data.get('status', '') == 'DISETUJUI'))
+        // Revisi yang belum disetujui / ditolak hanya bisa diputuskan Direksi;
+        // upload pengganti / section baru oleh Direksi / Head Admin yang bukan
+        // pengunggahnya (8 Des 2026). Yang ditolak tidak bisa dihidupkan lagi.
         && (!(resource.data.get('status', '') in ['MENUNGGU', 'DITOLAK'])
-            || (direksiProyek()
+            || ((resource.data.get('sumber', '') in ['REVISI', 'RAB_KEDUA']
+                  ? direksiProyek()
+                  : (penyetujuRabBagian() && resource.data.get('importedBy', '').lower() != emailUser()))
                 && resource.data.status == 'MENUNGGU'
                 && request.resource.data.status in ['DISETUJUI', 'DITOLAK']
                 && (request.resource.data.status == 'DISETUJUI' || request.resource.data.aktif == false)))
@@ -2051,9 +2083,20 @@ service cloud.firestore {
     // Satu dokumen per baris (jenis ITEM, id = id apRabItems) atau per header
     // (jenis HEADER, id = id apRabHeaders). Hanya level admin yang membaca dan
     // menulis. Angka beku: tambah-saja, sama seperti baris RAB.
+    /** Planner (tanpa hak baca angka) menulis angka Excel ajuannya sendiri saat upload (8 Des 2026). */
+    function plannerTulisHargaSah() {
+      let rabId = request.resource.data.get('rabId', '');
+      return berperanProyek(['PLANNER'])
+        && rabId is string && rabId.size() > 0
+        && existsAfter(/databases/$(database)/documents/apRabHeaders/$(rabId))
+        && getAfter(/databases/$(database)/documents/apRabHeaders/$(rabId)).data.get('status', '') == 'MENUNGGU'
+        && getAfter(/databases/$(database)/documents/apRabHeaders/$(rabId)).data.get('sumber', '') in ['IMPOR_ULANG', 'RAB_PERTAMA']
+        && getAfter(/databases/$(database)/documents/apRabHeaders/$(rabId)).data.get('importedBy', '').lower() == emailUser();
+    }
+
     match /apRabHarga/{hargaId} {
       allow read: if hargaRab();
-      allow create: if hargaRab()
+      allow create: if (hargaRab() || plannerTulisHargaSah())
         && request.resource.data.jenis in ['ITEM', 'HEADER']
         && request.resource.data.rabId is string
         && request.resource.data.rabId.size() > 0
@@ -2061,6 +2104,74 @@ service cloud.firestore {
         && request.resource.data.projectCode.size() > 0
         && (request.resource.data.jenis != 'ITEM' || request.resource.data.get('totalHarga', 0) is number)
         && (request.resource.data.jenis != 'HEADER' || request.resource.data.get('totalRab', 0) is number);
+      allow update, delete: if false;
+    }
+
+    // ---------- apRabBagian: section RAB per proyek (8 Des 2026) ----------
+    // Id = <projectCode>~<bagianId>. Judul diubah pengunggah RAB; tanda "tidak
+    // ditagih" (komplain/garansi) diajukan Planner/Head Admin dan diputuskan
+    // Direksi/Head Admin yang BUKAN pengajunya. Tidak bisa dihapus.
+    function kunciRabBagian() {
+      return ['projectCode', 'bagianId', 'judul', 'ditagih', 'ajuan', 'urutan',
+              'diubahOleh', 'diubahPada', 'diputuskanOleh', 'diputuskanPada'];
+    }
+    function ajuanTagihSah(d, ditagihLama) {
+      return d.ajuan is map
+        && d.ajuan.keys().hasOnly(['ditagih', 'alasan', 'olehEmail', 'pada'])
+        && d.ajuan.ditagih is bool && d.ajuan.ditagih != ditagihLama
+        && d.ajuan.alasan is string && d.ajuan.alasan.size() >= 5
+        && d.ajuan.olehEmail == emailUser();
+    }
+
+    match /apRabBagian/{bagianDocId} {
+      allow read: if wargaProyek();
+
+      allow create: if (bolehImportRab() || pengajuTagihRab())
+        && request.resource.data.projectCode is string && request.resource.data.projectCode.size() > 0
+        && request.resource.data.bagianId is string && request.resource.data.bagianId.size() > 0
+        && bagianDocId == request.resource.data.projectCode + '~' + request.resource.data.bagianId
+        && request.resource.data.judul is string && request.resource.data.judul.size() > 0
+        && request.resource.data.keys().hasOnly(kunciRabBagian())
+        && request.resource.data.ditagih == true
+        && (request.resource.data.get('ajuan', null) == null
+            ? bolehImportRab()
+            : (pengajuTagihRab() && ajuanTagihSah(request.resource.data, true)));
+
+      allow update: if request.resource.data.projectCode == resource.data.projectCode
+        && request.resource.data.bagianId == resource.data.bagianId
+        && request.resource.data.keys().hasOnly(kunciRabBagian())
+        && request.resource.data.judul is string && request.resource.data.judul.size() > 0
+        && (
+          // ubah judul / urutan
+          (bolehImportRab()
+            && request.resource.data.ditagih == resource.data.ditagih
+            && request.resource.data.get('ajuan', null) == resource.data.get('ajuan', null))
+          // ajukan ditagih / tidak ditagih
+          || (pengajuTagihRab()
+            && resource.data.get('ajuan', null) == null
+            && request.resource.data.ditagih == resource.data.ditagih
+            && request.resource.data.judul == resource.data.judul
+            && ajuanTagihSah(request.resource.data, resource.data.ditagih))
+          // putuskan: bukan oleh pengajunya
+          || (penyetujuRabBagian()
+            && resource.data.get('ajuan', null) != null
+            && resource.data.ajuan.olehEmail != emailUser()
+            && request.resource.data.get('ajuan', null) == null
+            && request.resource.data.judul == resource.data.judul
+            && request.resource.data.diputuskanOleh == emailUser())
+        );
+      allow delete: if false;
+    }
+
+    // Riwayat section RAB (judul, ajuan & keputusan ditagih): tambah-saja.
+    match /apRabBagianLog/{logId} {
+      allow read: if wargaProyek();
+      allow create: if (bolehImportRab() || pengajuTagihRab() || penyetujuRabBagian())
+        && request.resource.data.olehEmail == emailUser()
+        && request.resource.data.waktu == request.time
+        && request.resource.data.projectCode is string
+        && request.resource.data.bagianId is string
+        && request.resource.data.keys().hasOnly(['projectCode', 'bagianId', 'jenis', 'isi', 'olehEmail', 'waktu']);
       allow update, delete: if false;
     }
 
