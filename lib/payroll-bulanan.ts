@@ -1,7 +1,7 @@
 import { tanggalPembagiUpah } from "@/lib/periode-gaji";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import { hariLibur, tarifLemburPerJam } from "@/lib/lembur";
-import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, JenisTunjangan, StatusPayroll, TipeHitungGaji } from "@/types";
+import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, CaraTunjangan, JenisTunjangan, StatusPayroll, TipeHitungGaji } from "@/types";
 
 /**
  * PAYROLL BULANAN STAF KANTOR - perhitungan murni.
@@ -168,32 +168,47 @@ export function hitungTunjangan(
   /** Faktor kehadiran untuk tipe PRORATA (`faktorKehadiran`). Kosong = 1. */
   faktor = 1
 ): BarisTunjangan[] {
-  const prorata = tipeHitungGaji(gaji) === "PRORATA";
   return jenis
     .filter((j) => j.aktif)
     .sort((a, b) => a.urutan - b.urutan || a.nama.localeCompare(b.nama))
     .map((j) => {
       const tarif = Math.max(0, Math.round(gaji?.tunjangan?.[j.id] || 0));
-      // Tipe PRORATA: tunjangan kehadiran diisi sebagai angka BULANAN dan
-      // dikali faktor yang sama dengan gaji pokok, bukan dikali hari masuk.
-      if (prorata && j.satuan === "HARI") {
+      const cara = caraTunjangan(gaji, j);
+      // PRORATA: nominal BULANAN dikali faktor yang sama dengan gaji pokok.
+      if (cara === "PRORATA") {
         const jumlahSatuan = tarif ? faktor : 0;
         return { jenisId: j.id, nama: j.nama, satuan: "PRORATA" as const, tarif, jumlahSatuan, total: Math.round(tarif * jumlahSatuan) };
       }
-      const jumlahSatuan = tarif ? (j.satuan === "HARI" ? hariMasuk : 1) : 0;
-      return { jenisId: j.id, nama: j.nama, satuan: j.satuan, tarif, jumlahSatuan, total: tarif * jumlahSatuan };
+      const jumlahSatuan = tarif ? (cara === "HARI" ? hariMasuk : 1) : 0;
+      return { jenisId: j.id, nama: j.nama, satuan: cara, tarif, jumlahSatuan, total: tarif * jumlahSatuan };
     });
 }
+
+/**
+ * Cara hitung satu jenis tunjangan untuk satu catatan gaji. Urutan:
+ * pilihan per orang (`caraTunjangan`) -> catatan lama ber-tipe PRORATA untuk
+ * jenis per hari -> satuan bawaan jenisnya.
+ */
+export function caraTunjangan(
+  gaji: Pick<GajiBulanan, "tipeHitung" | "caraTunjangan"> | null | undefined,
+  jenis: Pick<JenisTunjangan, "id" | "satuan">
+): CaraTunjangan {
+  const pilih = gaji?.caraTunjangan?.[jenis.id];
+  if (pilih === "BULAN" || pilih === "HARI" || pilih === "PRORATA") return pilih;
+  if (jenis.satuan === "HARI") return tipeHitungGaji(gaji) === "PRORATA" ? "PRORATA" : "HARI";
+  return "BULAN";
+}
+
+export const NAMA_CARA_TUNJANGAN: Record<CaraTunjangan, string> = {
+  BULAN: "Per bulan (penuh)",
+  HARI: "Per hari masuk",
+  PRORATA: "Per bulan, ikut gaji pokok",
+};
 
 /** Tipe hitung sebuah catatan gaji; catatan lama tanpa tipe = HARIAN (cara lama). */
 export function tipeHitungGaji(gaji: Pick<GajiBulanan, "tipeHitung"> | null | undefined): TipeHitungGaji {
   return gaji?.tipeHitung === "PRORATA" ? "PRORATA" : "HARIAN";
 }
-
-export const NAMA_TIPE_HITUNG: Record<TipeHitungGaji, string> = {
-  HARIAN: "Harian: uang makan & transport dikali hari masuk",
-  PRORATA: "Prorata: uang makan & transport ikut gaji pokok",
-};
 
 /**
  * Bagian gaji pokok yang tetap dibayar setelah potongan tidak masuk:

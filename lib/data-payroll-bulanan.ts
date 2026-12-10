@@ -38,7 +38,7 @@ import type {
   GajiBulanan,
   JenisTunjangan,
   SatuanTunjangan,
-  TipeHitungGaji,
+  CaraTunjangan,
   ItemPayrollBulanan,
   LoanRepayment,
   PayrollBulanan,
@@ -137,8 +137,8 @@ export async function pasangGajiBaru(opsi: {
   gajiPokok: number;
   /** Nominal per jenis tunjangan. Yang nol tidak disimpan. */
   tunjangan?: Record<string, number>;
-  /** Cara menghitung uang makan & transport orang ini. Kosong = HARIAN. */
-  tipeHitung?: TipeHitungGaji;
+  /** Cara hitung per jenis tunjangan (id jenis -> BULAN/HARI/PRORATA). */
+  caraTunjangan?: Record<string, CaraTunjangan>;
   /** Tarif lembur per jam yang disepakati. Kosong / 0 = ikut rumus. */
   tarifLemburTetap?: number;
   berlakuMulai: string;
@@ -174,7 +174,13 @@ export async function pasangGajiBaru(opsi: {
     employeeId: opsi.employeeId,
     gajiPokok: gaji,
     tunjangan,
-    tipeHitung: opsi.tipeHitung === "PRORATA" ? "PRORATA" : "HARIAN",
+    // Hanya untuk tunjangan yang diisi; cara tiap tunjangan selalu tersurat,
+    // jadi `tipeHitung` lama tidak dipakai lagi pada catatan baru.
+    caraTunjangan: Object.fromEntries(
+      Object.entries(opsi.caraTunjangan || {}).filter(
+        ([k, v]) => tunjangan[k] > 0 && (v === "BULAN" || v === "HARI" || v === "PRORATA")
+      )
+    ),
     tarifLemburTetap: Math.max(0, Math.round(Number(opsi.tarifLemburTetap) || 0)),
     berlakuMulai: opsi.berlakuMulai,
     berlakuSampai: null,

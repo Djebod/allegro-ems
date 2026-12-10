@@ -1,4 +1,4 @@
-import { hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
+import { caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import type { EmployeeLoan, GajiBulanan } from "@/types";
 
@@ -212,6 +212,21 @@ cek("potongan = (alpa 1 + izin 2 + sakit lewat 1) x upah sehari", [izinItem.hari
 const izinProrata = susunItemBulanan({ bulan: "2026-09", rekap: { ...rekap, hadir: 22, alpa: 1, izin: 2 }, gaji: gajiP, bon: undefined, jenisTunjangan: jenisP, hariKerjaBulan: 25 });
 cek("prorata: izin ikut mengurangi pengali uang makan", (izinProrata.tunjangan || []).find((x) => x.jenisId === "mkn")?.jumlahSatuan, 0.88);
 cek("peringatan izin tanpa potongan", peringatanItem({ ...izinItem, potonganAlpa: 0 }).some((x) => x.includes("4 hari tidak dibayar")), true);
+
+console.log("\n== Cara hitung per tunjangan per orang (10 Des 2026) ==");
+const jMkn = jenisP[1], jJab = jenisP[0];
+cek("bawaan: ikut satuan jenis", [caraTunjangan(null, jMkn), caraTunjangan(null, jJab)], ["HARI", "BULAN"]);
+cek("catatan lama tipe PRORATA: jenis per hari jadi prorata, per bulan tetap", [caraTunjangan(gajiP, jMkn), caraTunjangan(gajiP, jJab)], ["PRORATA", "BULAN"]);
+cek("pilihan per orang mengalahkan bawaan", caraTunjangan({ tipeHitung: "PRORATA", caraTunjangan: { mkn: "BULAN" } }, jMkn), "BULAN");
+// Kasus Rizky: semua jenis disetel "per bulan" di daftar, tetapi untuk dia makan/transport ikut gaji pokok dan luar kota per hari.
+const jenisR: any[] = [
+  { id: "jab", nama: "Tunjangan Jabatan", satuan: "BULAN", urutan: 1, aktif: true },
+  { id: "mkn", nama: "Uang Makan", satuan: "BULAN", urutan: 2, aktif: true },
+  { id: "lk", nama: "Uang Luar Kota", satuan: "BULAN", urutan: 3, aktif: true },
+];
+const gajiR: any = { gajiPokok: 4_100_000, tunjangan: { jab: 400_000, mkn: 600_000, lk: 100_000 }, caraTunjangan: { mkn: "PRORATA", lk: "HARI" } };
+const tr = hitungTunjangan(jenisR, gajiR, 22, 0.88);
+cek("campur: jabatan penuh, makan prorata, luar kota per hari", tr.map((x) => [x.satuan, x.total]), [["BULAN", 400_000], ["PRORATA", 528_000], ["HARI", 2_200_000]]);
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

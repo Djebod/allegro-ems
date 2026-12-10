@@ -39,7 +39,7 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
       },
       {
-        teks: "Payroll bulanan → Gaji pokok → Ubah: tiap orang kini punya pilihan Tipe hitung uang makan & transport. Harian = angka per hari dikali hari masuk (cara selama ini). Prorata = angka per bulan yang ikut gaji pokok: penuh bila tidak ada alpa, berkurang sebanding bila ada alpa. Yang belum diatur tetap dihitung Harian seperti biasa.",
+        teks: "Payroll bulanan → Gaji pokok → Ubah: cara hitung kini dipilih PER TUNJANGAN untuk tiap orang, di bawah isian angkanya: Per bulan (penuh), Per hari masuk, atau Per bulan ikut gaji pokok (berkurang sebanding bila gaji pokok dipotong). Jadi satu orang boleh campur, misalnya uang makan ikut gaji pokok tetapi tunjangan lain per hari. Yang belum diubah tetap dihitung seperti sebelumnya.",
         peran: GAJI_STAF,
       },
       {
@@ -55,7 +55,7 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: GAJI_STAF,
       },
       {
-        teks: "Kalau tipe hitung seseorang diganti, isi ulang angka uang makan dan transportnya (per hari atau per bulan), lalu tekan Hitung ulang di payroll bulan itu. Slip gaji menampilkan pengalinya, misalnya 0,88.",
+        teks: "Kalau cara hitung sebuah tunjangan diganti, periksa lagi angkanya (per hari atau per bulan), lalu tekan Hitung ulang di payroll bulan itu. Slip gaji menampilkan pengalinya, misalnya 0,88.",
         peran: GAJI_STAF,
       },
     ],

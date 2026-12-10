@@ -808,6 +808,16 @@ export type SatuanTunjangan = "BULAN" | "HARI";
  */
 export type TipeHitungGaji = "HARIAN" | "PRORATA";
 
+/**
+ * Cara menghitung SATU tunjangan untuk SATU orang (permintaan Firda lewat
+ * Bang Syam, 10 Des 2026: tidak bisa disamaratakan per orang, tiap tunjangan
+ * bisa beda):
+ *  - BULAN   : nominal per bulan, dibayar penuh
+ *  - HARI    : nominal per hari x hari masuk kerja (hadir + dinas luar)
+ *  - PRORATA : nominal per bulan x faktor kehadiran (ikut gaji pokok)
+ */
+export type CaraTunjangan = "BULAN" | "HARI" | "PRORATA";
+
 export interface JenisTunjangan {
   id: string;
   nama: string;
@@ -836,8 +846,14 @@ export interface GajiBulanan {
   gajiPokok: number;
   /** Nominal tunjangan per jenis (id jenis -> rupiah per satuan). */
   tunjangan?: Record<string, number>;
-  /** Kosong pada catatan lama = HARIAN. */
+  /** Kosong pada catatan lama = HARIAN. Sudah digantikan `caraTunjangan`; hanya dibaca untuk catatan lama. */
   tipeHitung?: TipeHitungGaji;
+  /**
+   * Cara hitung per jenis tunjangan untuk orang ini (id jenis -> cara).
+   * Jenis yang tidak tercantum memakai bawaan: satuan jenisnya, atau PRORATA
+   * bila catatan lama ber-`tipeHitung` PRORATA dan jenisnya per hari.
+   */
+  caraTunjangan?: Record<string, CaraTunjangan>;
   /**
    * Tarif lembur per jam yang sudah disepakati untuk orang ini (jawaban
    * Firda, 10 Des 2026). Kosong / 0 = dihitung dari gaji (upah sehari / 6).

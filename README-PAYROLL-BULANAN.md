@@ -168,3 +168,12 @@ Tambahan:
 (`leaveRequests.lampiranUrl` terisi). Sakit tanpa surat langsung dipotong dan **tidak memakai** jatah 6 hari.
 -> DIBANGUN: `BarisRekap.sakitTanpaSurat`, baris payroll `sakitTanpaSurat`/`sakitBersurat`; jatah setahun
 dijumlah dari `sakitBersurat` (payroll lama tanpa kolom itu dianggap bersurat semua).
+
+## Cara hitung per tunjangan per orang (10 Des 2026, menggantikan "tipe hitung per karyawan")
+
+Firda: satu orang bisa campur (mis. Rizky: uang makan ikut gaji pokok, uang luar kota per hari), dan di
+daftar jenis semua tunjangan sudah disetel "per bulan". Jadi pilihannya dipindah ke
+`gajiBulanan.caraTunjangan[jenisId]` = `BULAN` | `HARI` | `PRORATA` (`caraTunjangan()` di
+`lib/payroll-bulanan.ts`). Bawaan bila belum dipilih: satuan jenisnya; catatan lama ber-`tipeHitung: PRORATA`
+tetap terbaca prorata untuk jenis per hari. Catatan gaji baru tidak lagi menulis `tipeHitung`.
+`HARI` selalu berarti x hari masuk kerja (hadir + dinas luar) - belum ada hitungan "hari luar kota".

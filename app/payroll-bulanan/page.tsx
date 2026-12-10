@@ -23,9 +23,9 @@ import {
   pasangGajiBaru,
   simpanJenisTunjangan,
 } from "@/lib/data-payroll-bulanan";
-import { NAMA_STATUS, NAMA_TIPE_HITUNG, SAMARAN_GAJI, bolehLihatGaji, tipeHitungGaji, warnaStatus } from "@/lib/payroll-bulanan";
+import { NAMA_CARA_TUNJANGAN, NAMA_STATUS, SAMARAN_GAJI, bolehLihatGaji, caraTunjangan, warnaStatus } from "@/lib/payroll-bulanan";
 import TombolLihatGaji from "@/components/TombolLihatGaji";
-import type { Employee, GajiBulanan, JenisTunjangan, PayrollBulanan, SatuanTunjangan, TipeHitungGaji } from "@/types";
+import type { Employee, GajiBulanan, JenisTunjangan, PayrollBulanan, CaraTunjangan, SatuanTunjangan } from "@/types";
 
 /* ============================ Daftar ============================ */
 
@@ -168,7 +168,7 @@ function GajiPokok() {
   const [nilai, setNilai] = useState("");
   const [mulai, setMulai] = useState(bulanIni);
   const [catatan, setCatatan] = useState("");
-  const [tipe, setTipe] = useState<TipeHitungGaji>("HARIAN");
+  const [cara, setCara] = useState<Record<string, CaraTunjangan>>({});
   const [tarifLembur, setTarifLembur] = useState("");
   const [sibuk, setSibuk] = useState(false);
   const [salahForm, setSalahForm] = useState<string | null>(null);
@@ -194,7 +194,7 @@ function GajiPokok() {
    */
   const totalTunjanganBulanan = (g: GajiBulanan | null) =>
     jenisAktif.reduce(
-      (t, j) => t + (g?.tunjangan?.[j.id] || 0) * (j.satuan === "HARI" && tipeHitungGaji(g) === "HARIAN" ? 25 : 1),
+      (t, j) => t + (g?.tunjangan?.[j.id] || 0) * (caraTunjangan(g, j) === "HARI" ? 25 : 1),
       0
     );
 
@@ -224,7 +224,7 @@ function GajiPokok() {
     );
     setMulai(kini && kini.berlakuMulai >= bulanIni ? kini.berlakuMulai : bulanIni);
     setCatatan("");
-    setTipe(tipeHitungGaji(kini));
+    setCara(Object.fromEntries(jenis.map((j) => [j.id, caraTunjangan(kini, j)])));
     setTarifLembur(kini?.tarifLemburTetap ? keRupiah(kini.tarifLemburTetap) : "");
     setSalahForm(null);
   }
@@ -238,7 +238,7 @@ function GajiPokok() {
         employeeId: buka.id,
         gajiPokok: bacaAngka(nilai),
         tunjangan: Object.fromEntries(Object.entries(isiTunjangan).map(([k, v]) => [k, bacaAngka(v)])),
-        tipeHitung: tipe,
+        caraTunjangan: cara,
         tarifLemburTetap: bacaAngka(tarifLembur),
         berlakuMulai: mulai,
         catatan,
@@ -301,7 +301,6 @@ function GajiPokok() {
                 <TombolLihatGaji tampil={tampil} boleh={boleh} ubah={setTampil} />
               </th>
               <th className="text-right">Tunjangan/bln (perkiraan)</th>
-              <th>Tipe hitung</th>
               <th>Berlaku mulai</th>
               <th></th>
             </tr>
@@ -326,7 +325,6 @@ function GajiPokok() {
                   <td className="text-right tracking-wider">
                     {g && totalTunjanganBulanan(g) ? (boleh && tampil ? rupiahPenuh(totalTunjanganBulanan(g)) : SAMARAN_GAJI) : "-"}
                   </td>
-                  <td>{g ? (tipeHitungGaji(g) === "PRORATA" ? "Prorata" : "Harian") : "-"}</td>
                   <td>{g ? namaBulan(g.berlakuMulai) : "-"}</td>
                   <td className="text-right">
                     {/* Mengisi gaji berarti melihat angkanya, jadi ikut dibatasi. */}
@@ -357,28 +355,6 @@ function GajiPokok() {
                 placeholder="mis. 4.500.000"
               />
             </Field>
-            <Field
-              label="Tipe hitung uang makan & transport"
-              bantuan={
-                tipe === "PRORATA"
-                  ? "Isi uang makan & transport sebagai angka PER BULAN. Bila ada alpa, keduanya berkurang dengan perbandingan yang sama seperti gaji pokok."
-                  : "Isi uang makan & transport sebagai angka PER HARI. Dibayar sebanyak hari masuk kerja (hadir + dinas luar)."
-              }
-            >
-              <select className="input-dasar" value={tipe} onChange={(e) => setTipe(e.target.value as TipeHitungGaji)}>
-                {(Object.keys(NAMA_TIPE_HITUNG) as TipeHitungGaji[]).map((k) => (
-                  <option key={k} value={k}>
-                    {NAMA_TIPE_HITUNG[k]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {tipe !== tipeHitungGaji(berlaku(buka.id)) && berlaku(buka.id) ? (
-              <p className="rounded-lg bg-kuning-400/30 p-2 text-xs font-semibold text-allegro-800">
-                Tipe hitung berubah. Periksa lagi angka uang makan dan transport di bawah: satuannya ikut berubah
-                ({tipe === "PRORATA" ? "sekarang per bulan" : "sekarang per hari"}).
-              </p>
-            ) : null}
             <div className="rounded-lg border border-line p-3">
               <p className="mb-2 text-sm font-semibold text-ink">Tunjangan tetap</p>
               {jenisAktif.length === 0 ? (
@@ -388,28 +364,42 @@ function GajiPokok() {
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {jenisAktif.map((j) => (
-                    <Field key={j.id} label={`${j.nama} (${j.satuan !== "HARI" ? "per bulan" : tipe === "PRORATA" ? "per bulan, ikut gaji pokok" : "per hari masuk"})`}>
-                      <input
-                        className="input-dasar"
-                        inputMode="numeric"
-                        placeholder="0 = tidak dapat"
-                        value={isiTunjangan[j.id] || ""}
-                        onChange={(e) =>
-                          setIsiTunjangan((x) => ({
-                            ...x,
-                            [j.id]: bacaAngka(e.target.value) ? keRupiah(bacaAngka(e.target.value)) : "",
-                          }))
-                        }
-                      />
-                    </Field>
+                    <div key={j.id}>
+                      <Field label={j.nama}>
+                        <input
+                          className="input-dasar"
+                          inputMode="numeric"
+                          placeholder="0 = tidak dapat"
+                          value={isiTunjangan[j.id] || ""}
+                          onChange={(e) =>
+                            setIsiTunjangan((x) => ({
+                              ...x,
+                              [j.id]: bacaAngka(e.target.value) ? keRupiah(bacaAngka(e.target.value)) : "",
+                            }))
+                          }
+                        />
+                      </Field>
+                      <select
+                        className="input-dasar mt-1 !py-1 text-xs"
+                        aria-label={`Cara hitung ${j.nama}`}
+                        value={cara[j.id] || caraTunjangan(null, j)}
+                        onChange={(e) => setCara((x) => ({ ...x, [j.id]: e.target.value as CaraTunjangan }))}
+                      >
+                        {(Object.keys(NAMA_CARA_TUNJANGAN) as CaraTunjangan[]).map((k) => (
+                          <option key={k} value={k}>
+                            {NAMA_CARA_TUNJANGAN[k]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   ))}
                 </div>
               )}
               <p className="mt-2 text-[11px] text-muted">
-                {tipe === "PRORATA"
-                  ? "Tipe prorata: uang makan & transport dibayar penuh bila tidak ada alpa, dan berkurang sebanding dengan potongan alpa gaji pokok."
-                  : "Tunjangan per hari dikali jumlah hari masuk kerja (hadir + dinas luar) di bulan itu."}{" "}
-                Bonus bulanan diisi terpisah di payroll setiap bulan.
+                Cara hitung dipilih per tunjangan untuk orang ini. <b>Per bulan (penuh)</b>: dibayar utuh.{" "}
+                <b>Per hari masuk</b>: angka per hari dikali hari masuk kerja (hadir + dinas luar).{" "}
+                <b>Per bulan, ikut gaji pokok</b>: angka per bulan yang berkurang sebanding bila gaji pokok dipotong
+                (alpa, izin, sakit yang dipotong). Bonus bulanan diisi terpisah di payroll setiap bulan.
               </p>
             </div>
             <Field
