@@ -192,5 +192,12 @@ const gajiH: any = { gajiPokok: 4_200_000, tipeHitung: "HARIAN", tunjangan: { ja
 const th = hitungTunjangan(jenisP, gajiH, 27, 0.5);
 cek("harian: dikali hari masuk, pengali prorata diabaikan", [th[1].satuan, th[1].total, th[2].total], ["HARI", 945_000, 675_000]);
 
+console.log("\n== Tarif lembur tetap per orang (10 Des 2026) ==");
+const lemburTetap = susunItemBulanan({ ...dasarOto, gaji: { ...dasarOto.gaji, tarifLemburTetap: 25_000 } as any, jamLembur: 6 });
+cek("tarif tetap mengalahkan rumus", [lemburTetap.tarifLembur, lemburTetap.lembur, lemburTetap.tarifLemburTetap], [25_000, 150_000, true]);
+cek("tarif tetap tidak mengubah upah sehari / potongan alpa", [lemburTetap.upahSehari, lemburTetap.potonganAlpa], [oto.upahSehari, oto.potonganAlpa]);
+cek("tarif tetap nol = ikut rumus", susunItemBulanan({ ...dasarOto, gaji: { ...dasarOto.gaji, tarifLemburTetap: 0 } as any }).tarifLembur, oto.tarifLembur);
+cek("tanpa lembur tetap nol walau ada tarif tetap", susunItemBulanan({ ...dasarOto, gaji: { ...dasarOto.gaji, tarifLemburTetap: 25_000 } as any, tanpaLembur: true }).lembur, 0);
+
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

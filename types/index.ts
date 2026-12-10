@@ -838,6 +838,11 @@ export interface GajiBulanan {
   tunjangan?: Record<string, number>;
   /** Kosong pada catatan lama = HARIAN. */
   tipeHitung?: TipeHitungGaji;
+  /**
+   * Tarif lembur per jam yang sudah disepakati untuk orang ini (jawaban
+   * Firda, 10 Des 2026). Kosong / 0 = dihitung dari gaji (upah sehari / 6).
+   */
+  tarifLemburTetap?: number;
   /** Bulan mulai berlaku, "YYYY-MM". */
   berlakuMulai: string;
   /** Bulan terakhir berlaku. Kosong berarti masih berlaku. */
@@ -908,6 +913,8 @@ export interface ItemPayrollBulanan {
   hariKerjaBulan?: number;
   upahSehari?: number;
   tarifLembur?: number;
+  /** true bila `tarifLembur` berasal dari tarif yang disepakati per orang, bukan dari rumus. */
+  tarifLemburTetap?: boolean;
   /** Jam lembur (jenis LEMBUR) yang disetujui bulan itu. */
   lemburJam?: number;
   /**

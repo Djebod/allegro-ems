@@ -710,7 +710,7 @@ function Isi({ bulan }: { bulan: string }) {
                     ? "Tidak dihitung lembur (ditetapkan di Data Karyawan)"
                     : [
                         ubah.tarifLembur
-                          ? `Otomatis: ${ubah.lemburJam || 0} jam × ${r(ubah.tarifLembur)} (upah sehari / 6) = ${r(ubah.lemburOtomatis || 0)}`
+                          ? `Otomatis: ${ubah.lemburJam || 0} jam × ${r(ubah.tarifLembur)} (${ubah.tarifLemburTetap ? "tarif tetap" : "upah sehari / 6"}) = ${r(ubah.lemburOtomatis || 0)}`
                           : "Payroll ini disusun sebelum rumus lembur otomatis; isi manual atau hitung ulang",
                         totalJamLemburDisetujui(lemburDisetujui, ubah.employeeId) !== (ubah.lemburJam || 0)
                           ? `jam disetujui sekarang ${totalJamLemburDisetujui(lemburDisetujui, ubah.employeeId)} jam, hitung ulang untuk memperbarui`

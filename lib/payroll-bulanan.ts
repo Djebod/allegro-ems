@@ -280,7 +280,9 @@ export function susunItemBulanan(opsi: {
   const hariKerjaSebulan = opsi.hariKerjaBulan ?? r.hariKerja;
   const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(r.alpa, hariKerjaSebulan));
   const upahSehari = upahSehariStaf(opsi.gaji?.gajiPokok || 0, hariKerjaSebulan);
-  const tarifLembur = tarifLemburPerJam(upahSehari);
+  // Tarif yang sudah disepakati per orang mengalahkan rumus (jawaban Firda, 10 Des 2026).
+  const tarifTetap = Math.max(0, Math.round(opsi.gaji?.tarifLemburTetap || 0));
+  const tarifLembur = tarifTetap || tarifLemburPerJam(upahSehari);
   const lemburJam = opsi.tanpaLembur ? 0 : Math.max(0, opsi.jamLembur || 0);
   const lemburOtomatis = Math.round(lemburJam * tarifLembur);
   const potonganAlpaOtomatis = Math.round(r.alpa * upahSehari);
@@ -325,6 +327,7 @@ export function susunItemBulanan(opsi: {
     hariKerjaBulan: hariKerjaSebulan,
     upahSehari,
     tarifLembur,
+    tarifLemburTetap: tarifTetap > 0,
     lemburJam,
     lemburOtomatis,
     potonganAlpaOtomatis,

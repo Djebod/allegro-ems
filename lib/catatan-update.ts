@@ -43,6 +43,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: GAJI_STAF,
       },
       {
+        teks: "Payroll bulanan → Gaji pokok → Ubah: ada isian Tarif lembur per jam untuk orang yang tarifnya sudah disepakati. Kalau dikosongkan, lembur tetap dihitung otomatis dari gaji pokok seperti biasa.",
+        peran: GAJI_STAF,
+      },
+      {
         teks: "Kalau tipe hitung seseorang diganti, isi ulang angka uang makan dan transportnya (per hari atau per bulan), lalu tekan Hitung ulang di payroll bulan itu. Slip gaji menampilkan pengalinya, misalnya 0,88.",
         peran: GAJI_STAF,
       },

@@ -169,6 +169,7 @@ function GajiPokok() {
   const [mulai, setMulai] = useState(bulanIni);
   const [catatan, setCatatan] = useState("");
   const [tipe, setTipe] = useState<TipeHitungGaji>("HARIAN");
+  const [tarifLembur, setTarifLembur] = useState("");
   const [sibuk, setSibuk] = useState(false);
   const [salahForm, setSalahForm] = useState<string | null>(null);
 
@@ -224,6 +225,7 @@ function GajiPokok() {
     setMulai(kini && kini.berlakuMulai >= bulanIni ? kini.berlakuMulai : bulanIni);
     setCatatan("");
     setTipe(tipeHitungGaji(kini));
+    setTarifLembur(kini?.tarifLemburTetap ? keRupiah(kini.tarifLemburTetap) : "");
     setSalahForm(null);
   }
 
@@ -237,6 +239,7 @@ function GajiPokok() {
         gajiPokok: bacaAngka(nilai),
         tunjangan: Object.fromEntries(Object.entries(isiTunjangan).map(([k, v]) => [k, bacaAngka(v)])),
         tipeHitung: tipe,
+        tarifLemburTetap: bacaAngka(tarifLembur),
         berlakuMulai: mulai,
         catatan,
         semua: gaji,
@@ -419,6 +422,22 @@ function GajiPokok() {
               }
             >
               <input type="month" className="input-dasar" value={mulai} onChange={(e) => setMulai(e.target.value)} />
+            </Field>
+            <Field
+              label="Tarif lembur per jam (Rp)"
+              bantuan={
+                buka.tanpaLembur
+                  ? "Karyawan ini ditandai tidak dihitung lembur, jadi isian ini tidak dipakai."
+                  : "Isi hanya bila tarifnya sudah disepakati. Kosong = dihitung otomatis dari gaji pokok (upah sehari ÷ 6)."
+              }
+            >
+              <input
+                className="input-dasar"
+                inputMode="numeric"
+                placeholder="kosong = otomatis"
+                value={tarifLembur}
+                onChange={(e) => setTarifLembur(bacaAngka(e.target.value) ? keRupiah(bacaAngka(e.target.value)) : "")}
+              />
             </Field>
             <Field label="Catatan" bantuan="mis. kenaikan tahunan, penyesuaian jabatan">
               <input className="input-dasar" value={catatan} onChange={(e) => setCatatan(e.target.value)} />

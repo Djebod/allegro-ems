@@ -139,6 +139,8 @@ export async function pasangGajiBaru(opsi: {
   tunjangan?: Record<string, number>;
   /** Cara menghitung uang makan & transport orang ini. Kosong = HARIAN. */
   tipeHitung?: TipeHitungGaji;
+  /** Tarif lembur per jam yang disepakati. Kosong / 0 = ikut rumus. */
+  tarifLemburTetap?: number;
   berlakuMulai: string;
   catatan: string;
   semua: GajiBulanan[];
@@ -173,6 +175,7 @@ export async function pasangGajiBaru(opsi: {
     gajiPokok: gaji,
     tunjangan,
     tipeHitung: opsi.tipeHitung === "PRORATA" ? "PRORATA" : "HARIAN",
+    tarifLemburTetap: Math.max(0, Math.round(Number(opsi.tarifLemburTetap) || 0)),
     berlakuMulai: opsi.berlakuMulai,
     berlakuSampai: null,
     catatan: opsi.catatan.trim(),

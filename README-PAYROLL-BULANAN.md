@@ -120,3 +120,26 @@ ditampilkan penuh dengan potongan alpa terpisah (tidak diubah).
 alpa - cuti, sakit, izin tidak mengurangi. Tarif lembur (contoh slip memakai
 gaji / 208 dan gaji / 168), uang lembur Minggu/libur, dan uang makan lembur
 BELUM diubah; menunggu jawaban Firda.
+
+## Jawaban Firda soal hitungan gaji (10 Des 2026) - BELUM dibangun
+
+Dicatat apa adanya; yang bertanda (?) masih perlu pertanyaan susulan.
+
+1. Pengali prorata = (hari kerja sebulan - hari tidak dibayar) / hari kerja sebulan: **sudah betul**.
+2. Yang mengurangi pengali: **alpa ya, izin ya, cuti tidak, sakit tidak selama belum 6x** (?: 6x per bulan
+   atau per tahun; mulai yang ke-6 saja atau semuanya).
+3. Tipe Harian: gaji pokok **dipotong dengan aturan yang sama seperti no. 2** (jadi izin ikut memotong
+   gaji pokok di kedua tipe - sekarang aplikasi hanya memotong alpa).
+4. Tipe Harian: dinas luar **ikut dihitung** untuk uang makan & transport (sudah begitu).
+5. Yang ikut kehadiran **hanya uang makan dan transport** (sudah begitu).
+6. Tarif lembur: ada yang dibagi dari gaji, ada yang **sudah ditetapkan per orang sejak awal**
+   (?: pembagi yang dipakai untuk yang "dibagi").
+7. Uang lembur Minggu biasanya **masuk ke gaji pokok**: masuk hari Minggu membuat pengali gaji pokok
+   jadi 1,1 / 1,2 / 1,3; beberapa orang dipisah jadi baris sendiri (?: cara menghitung tambahannya).
+8. Uang rajin: **otomatis** (?: nominal per orang dan syaratnya).
+
+Tambahan:
+- Izin setengah hari: ada yang dikompensasi dan dianggap masuk (masih aktif kerja / WA), ada yang
+  dipotong (tidak mau diganggu) -> perlu pilihan per izin.
+- Beberapa orang punya **batas pengali gaji pokok maksimal 1,3** (sudah termasuk uang hari Minggu dan
+  lembur), sesuai kesepakatan; diminta otomatis.
