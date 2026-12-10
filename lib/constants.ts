@@ -180,6 +180,33 @@ export const TANGGAL_CUT_OFF_GAJI = 26;
 export const BULAN_MULAI_CUT_OFF_GAJI = "2026-11";
 
 /**
+ * Lupa absen pulang tanpa lapor dihitung alpa di payroll bulanan mulai gaji
+ * bulan ini (Firda, 10 Des 2026). Kalau orangnya lapor, Finance mengisi jam
+ * pulangnya lewat koreksi Absensi kantor dan potongannya hilang saat Hitung ulang.
+ */
+export const BULAN_MULAI_TANPA_PULANG_ALPA = "2026-12";
+
+/**
+ * Surat sakit boleh menyusul sampai sekian hari setelah tanggal masuk kembali
+ * (hari sesudah sakit selesai): sakit 10-11, masuk 12, batas 15 (Firda, 10 Des 2026).
+ */
+export const BATAS_SURAT_SAKIT_HARI = 3;
+
+/**
+ * Uang makan lembur (cara tunjangan "per hari lembur") hanya untuk hari yang
+ * lemburnya selesai LEWAT jam ini (Firda, 10 Des 2026: "lembur di atas jam 22.00").
+ * Selesai tepat 22.00 belum dapat.
+ */
+export const JAM_MINIMAL_UANG_MAKAN_LEMBUR = "22:00";
+
+/**
+ * Tarif lembur per jam staf bulanan yang tarifnya tidak ditetapkan per orang:
+ * gaji pokok / 26 / 8 (Firda, 10 Des 2026; semula upah sehari / 6).
+ */
+export const HARI_PEMBAGI_TARIF_LEMBUR_STAF = 26;
+export const JAM_PEMBAGI_TARIF_LEMBUR_STAF = 8;
+
+/**
  * Penanda tangan slip gaji, disalin dari form slip manual perusahaan.
  * Ubah di sini kalau orang atau jabatannya berganti.
  */

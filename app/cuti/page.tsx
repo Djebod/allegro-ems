@@ -19,10 +19,13 @@ import {
   pantauCutiBawahan,
   pantauPengajuan,
   pengajuanBeririsan,
+  susulkanSuratSakit,
 } from "@/lib/data-cuti";
 import {
   BATAS_IZIN_JAM,
   JENIS_CUTI,
+  batasSuratSakit,
+  bolehSusulSurat,
   hitungHariKerja,
   periksaPengajuan,
   selisihJamIzin,
@@ -67,6 +70,27 @@ function Isi() {
   const [sibuk, setSibuk] = useState(false);
   const [peringatan, setPeringatan] = useState<string[]>([]);
   const berkas = useRef<HTMLInputElement>(null);
+  /** Surat sakit menyusul (Firda, 10 Des 2026): pengajuan yang suratnya sedang diunggah. */
+  const berkasSusul = useRef<HTMLInputElement>(null);
+  const [susul, setSusul] = useState<PengajuanCuti | null>(null);
+  const [sibukSusul, setSibukSusul] = useState(false);
+
+  async function unggahSusulan(file?: File) {
+    if (!file || !susul) return;
+    setSalah(null);
+    setSibukSusul(true);
+    try {
+      const hasil = await unggahFoto(file, FOLDER_CUTI);
+      await susulkanSuratSakit(susul, hasil.url);
+      setPesan("Surat sakit terkirim. Hari sakitnya kini dihitung bersurat.");
+    } catch (e) {
+      setSalah(e instanceof Error ? e.message : "Surat gagal diunggah. Batas unggah mungkin sudah lewat.");
+    } finally {
+      setSibukSusul(false);
+      setSusul(null);
+      if (berkasSusul.current) berkasSusul.current.value = "";
+    }
+  }
 
   /** Pengajuan bawahan langsung yang masih perlu saya tandai "diketahui" (tahap 1 dari 2). */
   const [bawahan, setBawahan] = useState<PengajuanCuti[]>([]);
@@ -157,6 +181,7 @@ function Isi() {
         jenis,
         jumlahHari,
         tanggalMulai: mulai,
+        tanggalSelesai: selesai,
         saldo,
         mendesak,
         adaLampiran: Boolean(lampiran),
@@ -312,6 +337,15 @@ function Isi() {
         </div>
       )}
 
+      {/* Surat sakit menyusul: bukan foto absensi, jadi boleh dari galeri. */}
+      <input
+        ref={berkasSusul}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => unggahSusulan(e.target.files?.[0])}
+      />
+
       {riwayat.length === 0 ? (
         <div className="kartu text-center">
           <p className="text-sm text-muted">Belum ada pengajuan.</p>
@@ -359,6 +393,19 @@ function Isi() {
                     </p>
                   </td>
                   <td className="whitespace-nowrap text-right">
+                    {bolehSusulSurat(p, tanggalHariIni()) && (
+                      <button
+                        className="btn-kuning mb-1 px-2 py-1 text-[11px]"
+                        disabled={sibukSusul}
+                        title={`Paling lambat ${batasSuratSakit(p.tanggalSelesai)}`}
+                        onClick={() => {
+                          setSusul(p);
+                          berkasSusul.current?.click();
+                        }}
+                      >
+                        {sibukSusul && susul?.id === p.id ? "Mengunggah…" : `Unggah surat (s.d. ${tanggalPendek(batasSuratSakit(p.tanggalSelesai))})`}
+                      </button>
+                    )}{" "}
                     {(p.status === "DIAJUKAN" || p.status === "DISETUJUI") && (
                       <button
                         className="btn-ringan px-2 py-1 text-[11px]"

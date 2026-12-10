@@ -1,4 +1,4 @@
-import { jumlahPerBagian, periksaPembagian, rincianBayar, pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
+import { hariLuarMasaKerja, tarifLemburStaf, jumlahPerBagian, periksaPembagian, rincianBayar, pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import type { EmployeeLoan, GajiBulanan } from "@/types";
 
@@ -106,8 +106,8 @@ const oto = susunItemBulanan(dasarOto);
 cek("upah sehari tersimpan di baris", [oto.hariKerjaBulan, oto.upahSehari], [25, 180_000]);
 cek("potongan alpa = 2 hari x 180.000", oto.potonganAlpa, 360_000);
 cek("  dicatat sebagai angka otomatis", oto.potonganAlpaOtomatis, 360_000);
-cek("tarif lembur staf = 180.000 / 6", oto.tarifLembur, 30_000);
-cek("lembur = 5 jam x 30.000", [oto.lemburJam, oto.lembur, oto.lemburOtomatis], [5, 150_000, 150_000]);
+cek("tarif lembur staf = gaji 4.500.000 / 26 / 8 (Firda, 10 Des 2026)", oto.tarifLembur, 21_635);
+cek("lembur = 5 jam x 21.635", [oto.lemburJam, oto.lembur, oto.lemburOtomatis], [5, 108_175, 108_175]);
 cek("keterangan lembur terisi jamnya", oto.lemburKet, "5 jam");
 cek("tanpa jam disetujui -> lembur nol", susunItemBulanan({ ...dasarOto, jamLembur: 0 }).lembur, 0);
 cek("tidak dihitung lembur -> nol walau ada jam disetujui", susunItemBulanan({ ...dasarOto, tanpaLembur: true }).lembur, 0);
@@ -115,10 +115,10 @@ cek("tanpa hari kerja bulan: pakai hari kerja rekap", susunItemBulanan({ bulan: 
 cek("gaji pokok kosong -> potongan alpa nol", susunItemBulanan({ ...dasarOto, gaji: null }).potonganAlpa, 0);
 
 const ulangOto = susunItemBulanan({ ...dasarOto, jamLembur: 8, lama: { lembur: 150_000, lemburOtomatis: 150_000, potonganAlpa: 360_000, potonganAlpaOtomatis: 360_000 } });
-cek("hitung ulang: belum dikoreksi -> ikut angka baru", [ulangOto.lembur, ulangOto.lemburJam], [240_000, 8]);
+cek("hitung ulang: belum dikoreksi -> ikut angka baru", [ulangOto.lembur, ulangOto.lemburJam], [8 * 21_635, 8]);
 const koreksi = susunItemBulanan({ ...dasarOto, jamLembur: 8, lama: { lembur: 100_000, lemburOtomatis: 150_000, potonganAlpa: 0, potonganAlpaOtomatis: 360_000 } });
 cek("hitung ulang: sudah dikoreksi -> koreksi dipertahankan", [koreksi.lembur, koreksi.potonganAlpa], [100_000, 0]);
-cek("  angka otomatis terbaru tetap dicatat", [koreksi.lemburOtomatis, koreksi.potonganAlpaOtomatis], [240_000, 360_000]);
+cek("  angka otomatis terbaru tetap dicatat", [koreksi.lemburOtomatis, koreksi.potonganAlpaOtomatis], [8 * 21_635, 360_000]);
 cek("payroll lama tanpa penanda otomatis: isian dianggap manual", susunItemBulanan({ ...dasarOto, jamLembur: 8, lama: { lembur: 300_000 } }).lembur, 300_000);
 
 console.log("\n== Uang rajin (client A3, 10 Okt 2026): manual, sistem menandai layak/tidak ==");
@@ -262,7 +262,7 @@ cek("pengali > 1 jadi baris tambahan, gaji pokok tetap", [itM.gajiPokok, itM.pen
 const itML = susunItemBulanan({ ...dasarOto, rekap: rekapM, gaji: gajiM, jamLembur: 8 });
 cek("lembur masuk pengali: tidak dibayar per jam", [itML.lembur, itML.lemburOtomatis, itML.pengaliGaji], [0, 0, 1.1185]);
 const itMP = susunItemBulanan({ ...dasarOto, rekap: rekapM, gaji: { ...gajiM, lemburMasukPengali: false }, jamLembur: 8 });
-cek("lembur dipisah: pengali hanya dari hari masuk, lembur dibayar per jam", [itMP.pengaliGaji, itMP.lembur], [1.08, 8 * 30_000]);
+cek("lembur dipisah: pengali hanya dari hari masuk, lembur dibayar per jam", [itMP.pengaliGaji, itMP.lembur], [1.08, 8 * 21_635]);
 const itYusuf = susunItemBulanan({ ...dasarOto, rekap: rekapM, gaji: { ...gajiM, batasPengali: 1 }, jamLembur: 8 });
 cek("batas 1: tanpa tambahan dan tanpa lembur", [itYusuf.kotor, itYusuf.pengaliSebelumBatas], [4_500_000, 1.1185]);
 const itMK = susunItemBulanan({ ...dasarOto, rekap: { ...rekapM, alpa: 4, masukLiburDisetujui: 1 }, gaji: gajiM, jamLembur: 0 });
@@ -305,6 +305,31 @@ cek("jumlah per proyek", jumlahPerBagian(dua, "proyek"), { JKT: 3_000_000, "Tanp
 const itBagi = susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX, jenisTunjangan: jenisX, lama: { pembagianBayar: [bagi("JKT", "OCTO", 100)] } });
 cek("hitung ulang mempertahankan pembagian", itBagi.pembagianBayar, [bagi("JKT", "OCTO", 100)]);
 cek("pembagian melebihi gaji diperingatkan", peringatanItem({ ...itBagi, pembagianBayar: [bagi("JKT", "OCTO", itBagi.bersih + 1)] }).some((x) => x.includes("Dibagi ke")), true);
+
+console.log("\n== Jawaban susulan Firda (10 Des 2026) ==");
+cek("tarif lembur tanpa tarif tetap = gaji / 26 / 8", [tarifLemburStaf(4_500_000), tarifLemburStaf(0)], [21_635, 0]);
+cek("tarif tetap tetap menang", susunItemBulanan({ ...dasarOto, gaji: { ...riwayat[1], tarifLemburTetap: 25_000 } as any }).tarifLembur, 25_000);
+// Masuk Minggu tidak penuh: 2 jam = 2/8 hari di pengali.
+const itJam = susunItemBulanan({ ...dasarOto, rekap: { ...rekapM, masukLiburDisetujui: 1, masukLiburHari: 0.25 }, gaji: gajiM, jamLembur: 0 });
+cek("masuk Minggu 2 jam: (25 + 0,25) / 25 = 1,01", [itJam.pengaliGaji, itJam.hariMasukLiburPengali, itJam.hariMasukLibur], [1.01, 0.25, 1]);
+cek("rekap lama tanpa jam: hari penuh", susunItemBulanan({ ...dasarOto, rekap: { ...rekapM, masukLiburDisetujui: 2 }, gaji: gajiM, jamLembur: 0 }).pengaliGaji, 1.08);
+// Lupa absen pulang = alpa mulai gaji Desember 2026.
+const rekapP = { ...rekapBersih, hadir: 25, tidakAbsenPulang: 2 };
+const itPl = susunItemBulanan({ ...dasarOto, bulan: "2026-12", rekap: rekapP, gaji: gajiX, jenisTunjangan: jenisX });
+cek("Desember: 2 hari tanpa pulang = 2 hari alpa", [itPl.tanpaPulangAlpa, itPl.hariTidakDibayar, itPl.potonganAlpa], [2, 2, 2 * 168_000]);
+cek("  menggugurkan uang rajin", [itPl.layakUangRajin, (itPl.tunjangan || [])[1].total], [false, 0]);
+cek("  diperingatkan dengan petunjuk", peringatanItem(itPl).some((x) => x.includes("dihitung alpa")), true);
+cek("November: belum berlaku", susunItemBulanan({ ...dasarOto, bulan: "2026-11", rekap: rekapP, gaji: gajiX, jenisTunjangan: jenisX }).hariTidakDibayar, 0);
+cek("hari libur tanpa pulang tidak dihitung alpa", susunItemBulanan({ ...dasarOto, bulan: "2026-12", rekap: { ...rekapP, tidakAbsenPulangLibur: 2 }, gaji: gajiX, jenisTunjangan: jenisX }).tanpaPulangAlpa, 0);
+const jenisMakan: any[] = [{ id: "mkn", nama: "Uang makan", satuan: "HARI", urutan: 1, aktif: true }];
+cek("uang makan per hari tidak dibayar untuk hari tanpa pulang", (susunItemBulanan({ ...dasarOto, bulan: "2026-12", rekap: rekapP, gaji: { gajiPokok: 4_200_000, tunjangan: { mkn: 20_000 } } as any, jenisTunjangan: jenisMakan }).tunjangan || [])[0].jumlahSatuan, 23);
+// Masuk / keluar di tengah periode: gaji pokok proporsional.
+const periodeUji = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-06", "2026-12-07"]; // 6 Des Minggu
+cek("hari sebelum masuk dihitung, Minggu tidak", hariLuarMasaKerja(periodeUji, [], { joinDate: "2026-12-07" }), 3);
+cek("hari sesudah keluar", hariLuarMasaKerja(periodeUji, [], { tanggalKeluar: "2026-12-02" }), 2);
+cek("tanpa tanggal = 0", hariLuarMasaKerja(periodeUji, [], {}), 0);
+const itKeluar = susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX, jenisTunjangan: jenisX, hariLuarMasaKerja: 10 });
+cek("10 hari di luar masa kerja = dipotong 10 hari, uang rajin tetap", [itKeluar.hariTidakDibayar, itKeluar.potonganAlpa, itKeluar.layakUangRajin], [10, 10 * 168_000, true]);
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

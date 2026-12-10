@@ -25,6 +25,7 @@ import {
   gajiUntukBulan,
   hariDinasLuar,
   hariKerjaBulan,
+  hariLuarMasaKerja,
   hitungAngka,
   jumlahkanBulanan,
   susunItemBulanan,
@@ -32,7 +33,7 @@ import {
   type IsianManual,
   type ItemBaru,
 } from "@/lib/payroll-bulanan";
-import { petaLemburDisetujui, totalJamLemburDisetujui } from "@/lib/lembur";
+import { hariLemburMalam, totalJamLemburDisetujui } from "@/lib/lembur";
 import { keSlip } from "@/lib/slip-gaji";
 import { susunLampiranSlip } from "@/lib/slip-harian";
 import type {
@@ -305,9 +306,14 @@ async function susunSemua(bulan: string, lama: Map<string, IsianLama> = new Map(
       // `masukLibur` berisi semua overtimeRequests bulan itu; yang jenis
       // LEMBUR dan DISETUJUI disaring di totalJamLemburDisetujui.
       jamLembur: totalJamLemburDisetujui(bahan.masukLibur, r.employeeId),
-      hariLembur: petaLemburDisetujui(bahan.masukLibur, r.employeeId).size,
+      // Uang makan lembur hanya untuk lembur yang selesai lewat 22.00 (Firda, 10 Des 2026).
+      hariLembur: hariLemburMalam(bahan.masukLibur, r.employeeId).size,
       hariDinasLuar: hariDinasLuar(bahan.cuti, r.employeeId, tanggalPeriode),
       tanpaLembur: !!karyawan?.tanpaLembur,
+      // Yang tidak wajib absen tidak punya rekap harian, jadi tidak diprorata.
+      hariLuarMasaKerja: karyawan && !karyawan.tidakWajibAbsen
+        ? hariLuarMasaKerja(tanggalPeriode, bahan.libur, karyawan)
+        : 0,
       sakitSebelumnya: sakitSebelumnya.get(r.employeeId) || 0,
       lama: lama.get(r.employeeId),
     });

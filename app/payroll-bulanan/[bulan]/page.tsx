@@ -151,7 +151,7 @@ function Isi({ bulan }: { bulan: string }) {
 
   /**
    * Lembur staf kantor dihitung otomatis saat payroll disusun (jam disetujui
-   * x upah sehari / 6). Daftar pengajuan dibaca lagi di sini untuk
+   * x gaji pokok / 26 / 8). Daftar pengajuan dibaca lagi di sini untuk
    * menampilkan jam terbaru sebagai pembanding: kalau ada persetujuan baru
    * sesudah payroll disusun, HR tahu harus hitung ulang. Dibaca sekali per
    * bulan, bukan dipantau.
@@ -717,8 +717,12 @@ function Isi({ bulan }: { bulan: string }) {
               <Field label="Bonus bulanan">
                 <IsianRupiah nilai={isian.bonus || 0} ubah={set("bonus")} mati={!bisaUbah} />
               </Field>
+              {/* Uang kerajinan manual Owner disembunyikan (Firda & Bang Syam, 10 Des 2026):
+                  uang rajin kini otomatis lewat daftar tunjangan. Tetap tampil bila sudah
+                  terisi, supaya Owner bisa menolkannya. */}
+              {(ubah.uangKerajinan || 0) > 0 && (
               <Field
-                label="Uang kerajinan"
+                label="Uang kerajinan (lama, isian Owner)"
                 bantuan={[
                   adalahOwner ? "" : "Hanya Owner yang bisa mengisi",
                   ubah.layakUangRajin === true
@@ -732,6 +736,7 @@ function Isi({ bulan }: { bulan: string }) {
               >
                 <IsianRupiah nilai={isian.uangKerajinan} ubah={set("uangKerajinan")} mati={!bisaUbah || !adalahOwner} />
               </Field>
+              )}
               <Field
                 label="Lembur"
                 bantuan={
@@ -739,7 +744,7 @@ function Isi({ bulan }: { bulan: string }) {
                     ? "Tidak dihitung lembur (ditetapkan di Data Karyawan)"
                     : [
                         ubah.tarifLembur
-                          ? `Otomatis: ${ubah.lemburJam || 0} jam × ${r(ubah.tarifLembur)} (${ubah.tarifLemburTetap ? "tarif tetap" : "upah sehari / 6"}) = ${r(ubah.lemburOtomatis || 0)}`
+                          ? `Otomatis: ${ubah.lemburJam || 0} jam × ${r(ubah.tarifLembur)} (${ubah.tarifLemburTetap ? "tarif tetap" : "gaji pokok / 26 / 8"}) = ${r(ubah.lemburOtomatis || 0)}`
                           : "Payroll ini disusun sebelum rumus lembur otomatis; isi manual atau hitung ulang",
                         totalJamLemburDisetujui(lemburDisetujui, ubah.employeeId) !== (ubah.lemburJam || 0)
                           ? `jam disetujui sekarang ${totalJamLemburDisetujui(lemburDisetujui, ubah.employeeId)} jam, hitung ulang untuk memperbarui`
@@ -794,6 +799,19 @@ function Isi({ bulan }: { bulan: string }) {
                   value={isian.izinSetengahHari || 0}
                   onChange={(e) => set("izinSetengahHari")(Math.max(0, Math.min(31, Math.round(Number(e.target.value) || 0))))}
                 />
+                {/* Calon izin setengah hari: telat / pulang cepat lebih dari 2 jam (Firda, 10 Des 2026). */}
+                {(ubah.kandidatSetengahHari || []).length > 0 ? (
+                  <ul className="mt-1 space-y-0.5 text-[11px] text-muted">
+                    <li className="font-semibold text-ink">Calon izin setengah hari bulan ini:</li>
+                    {(ubah.kandidatSetengahHari || []).map((k) => (
+                      <li key={`${k.tanggal}-${k.jenis}`}>
+                        {k.tanggal} · {k.jenis === "TELAT" ? "datang telat" : "pulang lebih awal"} {Math.floor(k.menit / 60)} jam {k.menit % 60} menit
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-[11px] text-muted">Tidak ada hari telat atau pulang cepat lebih dari 2 jam.</p>
+                )}
               </Field>
               <Field
                 label="Potongan tidak masuk (alpa, izin, sakit tanpa surat / lewat jatah)"
@@ -801,7 +819,7 @@ function Isi({ bulan }: { bulan: string }) {
                   ubah.upahSehari
                     ? ubah.hariTidakDibayar === undefined
                       ? `Otomatis: ${ubah.alpa} hari alpa × ${r(ubah.upahSehari)} (gaji pokok / ${ubah.hariKerjaBulan} hari kerja) = ${r(ubah.potonganAlpaOtomatis || 0)}. Hitung ulang supaya izin dan sakit ikut dihitung.`
-                      : `Otomatis: ${ubah.hariTidakDibayar} hari (alpa ${ubah.alpa}, izin ${ubah.izin}, sakit dipotong ${ubah.sakitDipotong || 0}: tanpa surat ${ubah.sakitTanpaSurat || 0} + lewat jatah ${(ubah.sakitDipotong || 0) - (ubah.sakitTanpaSurat || 0)}${ubah.izinSetengahDihitung ? `, izin setengah hari ${ubah.izinSetengahDihitung} × ½` : ""}) × ${r(ubah.upahSehari)} (gaji pokok / ${ubah.hariKerjaBulan} hari kerja) = ${r(ubah.potonganAlpaOtomatis || 0)}. Sakit bersurat tahun ini: ${(ubah.sakitSebelumnya || 0) + (ubah.sakitBersurat ?? ubah.sakit)} dari jatah 6 hari.`
+                      : `Otomatis: ${ubah.hariTidakDibayar} hari (alpa ${ubah.alpa}, izin ${ubah.izin}, sakit dipotong ${ubah.sakitDipotong || 0}: tanpa surat ${ubah.sakitTanpaSurat || 0} + lewat jatah ${(ubah.sakitDipotong || 0) - (ubah.sakitTanpaSurat || 0)}${ubah.izinSetengahDihitung ? `, izin setengah hari ${ubah.izinSetengahDihitung} × ½` : ""}${ubah.tanpaPulangAlpa ? `, tidak absen pulang ${ubah.tanpaPulangAlpa}` : ""}${ubah.hariLuarMasaKerja ? `, di luar masa kerja ${ubah.hariLuarMasaKerja}` : ""}) × ${r(ubah.upahSehari)} (gaji pokok / ${ubah.hariKerjaBulan} hari kerja) = ${r(ubah.potonganAlpaOtomatis || 0)}. Sakit bersurat tahun ini: ${(ubah.sakitSebelumnya || 0) + (ubah.sakitBersurat ?? ubah.sakit)} dari jatah 6 hari.`
                     : ubah.alpa
                       ? `${ubah.alpa} hari alpa bulan ini`
                       : undefined

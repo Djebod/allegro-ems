@@ -1,6 +1,7 @@
 import {
   BATAS_AJUKAN_LEMBUR_HARI,
   JAM_LEMBUR_SETARA_SEHARI,
+  JAM_MINIMAL_UANG_MAKAN_LEMBUR,
   MAKS_JAM_LEMBUR_SEHARI,
   MIN_OVERTIME_HOURS,
   STANDARD_WORK_HOURS,
@@ -233,3 +234,20 @@ export const NAMA_STATUS_LEMBUR: Record<PengajuanLembur["status"], string> = {
   DITOLAK: "Ditolak",
   DIBATALKAN: "Dibatalkan",
 };
+
+/**
+ * Tanggal yang punya lembur DISETUJUI dan selesai lewat jam
+ * JAM_MINIMAL_UANG_MAKAN_LEMBUR (atau melewati tengah malam): dasar uang makan
+ * lembur (Firda, 10 Des 2026).
+ */
+export function hariLemburMalam(daftar: PengajuanLembur[], employeeId: string): Set<string> {
+  const hasil = new Set<string>();
+  for (const p of daftar) {
+    if (p.employeeId !== employeeId || p.status !== "DISETUJUI" || jenisPengajuan(p) !== "LEMBUR") continue;
+    if (!((p.jamDisetujui ?? p.jamLembur) > 0)) continue;
+    const selesai = p.jamSelesai || "";
+    const lewatTengahMalam = !!p.jamMulai && !!selesai && selesai < p.jamMulai;
+    if (lewatTengahMalam || selesai > JAM_MINIMAL_UANG_MAKAN_LEMBUR) hasil.add(p.tanggal);
+  }
+  return hasil;
+}

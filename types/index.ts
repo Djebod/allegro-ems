@@ -99,6 +99,11 @@ export interface Employee {
   phone?: string;
   address?: string;
   joinDate?: string;
+  /**
+   * Hari terakhir bekerja (Firda, 10 Des 2026). Sesudah tanggal ini tidak
+   * dihitung alpa, dan gaji pokok bulan itu proporsional.
+   */
+  tanggalKeluar?: string;
   /** Tanggal lahir, YYYY-MM-DD (10 Des 2026). Kosong pada data lama. */
   tanggalLahir?: string;
   status: EmployeeStatus;
@@ -575,6 +580,11 @@ export interface PengajuanCuti {
 
   alasan: string;
   lampiranUrl?: string | null;
+  /** Lampiran surat sakit yang diunggah menyusul (paling lambat H+3 setelah masuk kembali). */
+  lampiranSusulanPada?: unknown;
+  /** Finance/HR menandai surat sakit sudah diterima (mis. kertasnya diserahkan): dihitung bersurat. */
+  suratDiterimaOleh?: string | null;
+  suratDiterimaPada?: unknown;
   mendesak: boolean;
 
   status: StatusPengajuan;
@@ -989,6 +999,14 @@ export interface ItemPayrollBulanan {
   izinSetengahDihitung?: number;
   /** Hari masuk Minggu/libur yang disetujui dalam periode. */
   hariMasukLibur?: number;
+  /** Masuk Minggu/libur dalam satuan hari untuk pengali (jam kerja / 8, paling banyak 1 sehari). */
+  hariMasukLiburPengali?: number;
+  /** Hari kerja tanpa absen pulang yang dihitung alpa (mulai gaji Desember 2026). */
+  tanpaPulangAlpa?: number;
+  /** Hari kerja periode ini di luar masa kerja (sebelum masuk / sesudah keluar): tidak dibayar. */
+  hariLuarMasaKerja?: number;
+  /** Hari telat / pulang cepat lebih dari 2 jam: calon izin setengah hari, dipilih Finance. */
+  kandidatSetengahHari?: { tanggal: string; jenis: "TELAT" | "PULANG_CEPAT"; menit: number }[];
   /** Pengali gaji pokok orang yang memakai rumus pengali (sesudah batas). Kosong = tidak memakai. */
   pengaliGaji?: number;
   /** Pengali sebelum dibatasi; lebih besar dari `pengaliGaji` berarti ada yang hangus. */

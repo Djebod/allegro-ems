@@ -1,6 +1,7 @@
 import { tanggalPembagiUpah } from "@/lib/periode-gaji";
+import { BULAN_MULAI_TANPA_PULANG_ALPA, HARI_PEMBAGI_TARIF_LEMBUR_STAF, JAM_PEMBAGI_TARIF_LEMBUR_STAF } from "@/lib/constants";
 import type { BarisRekap } from "@/lib/rekap-kantor";
-import { hariLibur, tarifLemburPerJam } from "@/lib/lembur";
+import { hariLibur } from "@/lib/lembur";
 import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, CaraTunjangan, JenisTunjangan, PembagianBayar, StatusPayroll, TipeHitungGaji } from "@/types";
 
 /**
@@ -22,7 +23,7 @@ import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, It
  *               upah sehari    = gaji pokok / hari kerja bulan itu
  *               potongan alpa  = hari tidak dibayar x upah sehari (alpa + izin +
  *                                sakit lewat jatah, Firda 10 Des 2026)
- *               lembur         = jam disetujui x (upah sehari / 6)
+ *               lembur         = jam disetujui x (gaji pokok / 26 / 8), Firda 10 Des 2026
  *             Keduanya masih bisa dikoreksi HR; hitung ulang hanya menimpa
  *             yang belum dikoreksi (lihat `pakaiKoreksi`).
  * Manual    : bonus, uang kerajinan (khusus Owner), tambahan lain,
@@ -42,6 +43,29 @@ import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, It
  */
 export function hariKerjaBulan(bulan: string, libur: Pick<HariLibur, "tanggal">[]): number {
   return tanggalPembagiUpah(bulan).filter((t) => !hariLibur(t, libur)).length;
+}
+
+/** Tarif lembur per jam staf bulanan bila tidak ditetapkan per orang: gaji pokok / 26 / 8 (Firda, 10 Des 2026). */
+export function tarifLemburStaf(gajiPokok: number): number {
+  if (!(gajiPokok > 0)) return 0;
+  return Math.round(gajiPokok / HARI_PEMBAGI_TARIF_LEMBUR_STAF / JAM_PEMBAGI_TARIF_LEMBUR_STAF);
+}
+
+/**
+ * Hari kerja periode gaji yang jatuh sebelum tanggal masuk atau sesudah
+ * tanggal keluar: tidak dibayar, sehingga gaji pokok proporsional dengan
+ * hari kerja yang dijalani (Firda, 10 Des 2026).
+ */
+export function hariLuarMasaKerja(
+  tanggalPeriode: string[],
+  libur: Pick<HariLibur, "tanggal">[],
+  masa: { joinDate?: string; tanggalKeluar?: string }
+): number {
+  return tanggalPeriode.filter(
+    (t) =>
+      !hariLibur(t, libur) &&
+      ((!!masa.joinDate && t < masa.joinDate) || (!!masa.tanggalKeluar && t > masa.tanggalKeluar))
+  ).length;
 }
 
 /** Upah sehari staf kantor, dibulatkan ke rupiah supaya angka di slip sama dengan yang dikalikan. */
@@ -279,7 +303,7 @@ export const NAMA_CARA_TUNJANGAN: Record<CaraTunjangan, string> = {
   HARI: "Per hari masuk",
   PRORATA: "Per bulan, ikut gaji pokok",
   HARI_DINAS: "Per hari dinas luar (disetujui)",
-  HARI_LEMBUR: "Per hari lembur (disetujui)",
+  HARI_LEMBUR: "Per hari lembur lewat 22.00 (disetujui)",
   HARI_MINGGU: "Per hari masuk Minggu/libur (disetujui)",
   RAJIN: "Uang rajin: hanya bila tanpa alpa, izin, sakit",
 };
@@ -462,6 +486,11 @@ export function susunItemBulanan(opsi: {
   sakitSebelumnya?: number;
   /** Karyawan yang tidak dihitung lembur (employees.tanpaLembur): lembur dikunci nol. */
   tanpaLembur?: boolean;
+  /**
+   * Hari kerja periode ini di luar masa kerja (sebelum tanggal masuk atau
+   * sesudah tanggal keluar): gaji pokok proporsional (Firda, 10 Des 2026). Kosong = 0.
+   */
+  hariLuarMasaKerja?: number;
   /** Isian dari hitungan sebelumnya, supaya hitung ulang tidak menghapus koreksi. */
   lama?: IsianLama;
 }): ItemBaru {
@@ -472,15 +501,27 @@ export function susunItemBulanan(opsi: {
   const hariDinas = Math.max(0, opsi.hariDinasLuar || 0);
   const hariBerlembur = opsi.tanpaLembur ? 0 : Math.max(0, opsi.hariLembur || 0);
   const masukLibur = Math.max(0, r.masukLiburDisetujui || 0);
+  // Untuk pengali: masuk libur dihitung per jam (2 jam = 2/8 hari). Rekap lama tanpa jam = hari penuh.
+  const masukLiburPengali = Math.max(0, r.masukLiburHari ?? masukLibur);
+  // Lupa absen pulang di hari kerja = alpa mulai gaji Desember 2026 (Firda).
+  const tanpaPulangAlpa =
+    opsi.bulan >= BULAN_MULAI_TANPA_PULANG_ALPA
+      ? Math.max(0, (r.tidakAbsenPulang || 0) - (r.tidakAbsenPulangLibur || 0))
+      : 0;
+  const luarMasaKerja = Math.max(0, opsi.hariLuarMasaKerja || 0);
   // Izin setengah hari yang diputuskan dipotong (diisi Finance): 1/2 hari per kejadian.
   const izinSetengah = Math.max(0, Math.round(Number(lama.izinSetengahHari) || 0));
   const uangRajin = periksaUangRajin(r);
+  if (tanpaPulangAlpa > 0) {
+    uangRajin.layak = false;
+    uangRajin.penggugur.push(`tidak absen pulang ${tanpaPulangAlpa} hari (alpa)`);
+  }
   if (izinSetengah > 0) {
     uangRajin.layak = false;
     uangRajin.penggugur.push(`izin setengah hari ${izinSetengah} kali`);
   }
-  const tidakDibayar = hariTidakDibayar(r, sakitSebelumnya) + izinSetengah * 0.5;
-  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(tidakDibayar, hariKerjaSebulan), {
+  const tidakDibayar = hariTidakDibayar(r, sakitSebelumnya) + izinSetengah * 0.5 + tanpaPulangAlpa + luarMasaKerja;
+  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, Math.max(0, r.hadir + r.dinas - tanpaPulangAlpa), faktorKehadiran(tidakDibayar, hariKerjaSebulan), {
     dinasLuar: hariDinas,
     lembur: hariBerlembur,
     masukLibur,
@@ -489,7 +530,7 @@ export function susunItemBulanan(opsi: {
   const upahSehari = upahSehariStaf(opsi.gaji?.gajiPokok || 0, hariKerjaSebulan);
   // Tarif yang sudah disepakati per orang mengalahkan rumus (jawaban Firda, 10 Des 2026).
   const tarifTetap = Math.max(0, Math.round(opsi.gaji?.tarifLemburTetap || 0));
-  const tarifLembur = tarifTetap || tarifLemburPerJam(upahSehari);
+  const tarifLembur = tarifTetap || tarifLemburStaf(opsi.gaji?.gajiPokok || 0);
   const lemburJam = opsi.tanpaLembur ? 0 : Math.max(0, opsi.jamLembur || 0);
 
   // Orang tertentu memakai pengali gaji pokok (Firda, 10 Des 2026). Lemburnya
@@ -501,7 +542,7 @@ export function susunItemBulanan(opsi: {
     ? pengaliGajiPokok({
         hariKerjaSebulan,
         tidakDibayar,
-        masukLibur,
+        masukLibur: masukLiburPengali,
         jamLembur: lemburKePengali ? lemburJam : 0,
         batas: opsi.gaji?.batasPengali,
       })
@@ -576,6 +617,10 @@ export function susunItemBulanan(opsi: {
     hariDinasLuar: hariDinas,
     hariLembur: hariBerlembur,
     hariMasukLibur: masukLibur,
+    hariMasukLiburPengali: masukLiburPengali,
+    tanpaPulangAlpa,
+    hariLuarMasaKerja: luarMasaKerja,
+    kandidatSetengahHari: r.kandidatSetengahHari || [],
     izinSetengahHari: izinSetengah,
     izinSetengahDihitung: izinSetengah,
     ...(hasilPengali ? { pengaliGaji: hasilPengali.pengali, pengaliSebelumBatas: hasilPengali.sebelumBatas } : {}),
@@ -628,7 +673,13 @@ export function peringatanItem(i: ItemBaru): string[] {
   const dibagi = rapikanPembagian(i.pembagianBayar).reduce((t, b) => t + b.nominal, 0);
   if (dibagi > Math.max(0, i.bersih)) p.push("Pembagian rekening melebihi gaji yang diterima: periksa bagian Dibagi ke");
   if (i.capaiSp) p.push("Skor telat mencapai SP 1");
-  if (i.tidakAbsenPulang > 0) p.push(`${i.tidakAbsenPulang} hari tidak absen pulang`);
+  if (i.tidakAbsenPulang > 0) {
+    p.push(
+      (i.tanpaPulangAlpa || 0) > 0
+        ? `${i.tanpaPulangAlpa} hari tidak absen pulang, dihitung alpa (kalau lapor: isi jam pulang di Absensi kantor lalu Hitung ulang)`
+        : `${i.tidakAbsenPulang} hari tidak absen pulang`
+    );
+  }
   return p;
 }
 

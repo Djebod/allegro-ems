@@ -245,6 +245,30 @@ export async function ketahuiPengajuan(pengajuan: PengajuanCuti, oleh: string) {
   });
 }
 
+/**
+ * Surat sakit diunggah menyusul oleh pemiliknya, paling lambat H+3 setelah
+ * masuk kembali (Firda, 10 Des 2026). Batasnya dijaga rules juga.
+ */
+export async function susulkanSuratSakit(pengajuan: PengajuanCuti, url: string) {
+  await updateDoc(doc(dbClient(), "leaveRequests", pengajuan.id), {
+    lampiranUrl: url,
+    lampiranSusulanPada: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * Finance/HR menandai surat sakit sudah diterima (mis. kertasnya diserahkan
+ * langsung), sehingga sakitnya dihitung bersurat. `oleh` kosong = batalkan tanda.
+ */
+export async function tandaiSuratSakitDiterima(pengajuan: PengajuanCuti, oleh: string | null) {
+  await updateDoc(doc(dbClient(), "leaveRequests", pengajuan.id), {
+    suratDiterimaOleh: oleh,
+    suratDiterimaPada: oleh ? serverTimestamp() : null,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function putuskanPengajuan(opsi: {
   pengajuan: PengajuanCuti;
   status: Extract<StatusPengajuan, "DISETUJUI" | "DITOLAK">;

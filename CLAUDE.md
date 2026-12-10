@@ -229,7 +229,7 @@ Dihitung per hari karena batas 8 jam berlaku per hari, dan tarif bisa berubah di
 | Periode | tahun kalender |
 | Saldo kurang | **ditolak sistem** |
 | Pengajuan | minimal 7 hari sebelumnya, kecuali dicentang mendesak |
-| Sakit | 6 hari setahun, wajib surat dokter, tidak memotong cuti tahunan |
+| Sakit | 6 hari setahun, wajib surat dokter, tidak memotong cuti tahunan. **Surat boleh menyusul** (Firda, 10 Des 2026): pemilik mengunggah sampai `batasSuratSakit()` = tanggalSelesai + 1 + `BATAS_SURAT_SAKIT_HARI` (3), rules `suratSakitMasihBoleh` (v20, `int()`/`timestamp.date` seperti lembur); Finance/HR bisa menandai `suratDiterimaOleh`. Tanpa surat = dipotong gaji (`sakitTanpaSurat`) |
 | Melahirkan | 2 bulan |
 | Cuti khusus | 1 hari per kejadian |
 | Setengah hari | tidak boleh |
@@ -255,7 +255,7 @@ Jam lembur di absensi **bukan dasar pembayaran**. Lembur harus diajukan lewat `o
 | Tanggal | tidak boleh di masa depan; minimal 1 jam, maksimal `MAKS_JAM_LEMBUR_SEHARI` = 12 jam |
 | Jam disetujui | boleh dikurangi dari yang diajukan, tidak boleh ditambah |
 | Payroll mingguan | dibayar yang **terkecil** dari jam absen dan jam disetujui; tanpa pengajuan = 0 dan dicatat `lemburTanpaPengajuanJam`; ada pengajuan tanpa sesi lembur di absensi = jam disetujui (dengan catatan); sesi dinyatakan tidak valid oleh Admin = 0 walau disetujui. **Tarif lembur per jam = upah sehari / `JAM_LEMBUR_SETARA_SEHARI` (6)** (client, 10 Okt 2026): `tarifLemburPerJam(upahSehariDariTarif(t))` di `lib/lembur.ts`, DAILY = tarif harian, HOURLY = per jam × 8. Kolom `salaryRates.overtimeHourlyRate` hanya salinan (form mengisinya otomatis), **bukan** dasar hitung |
-| Payroll bulanan | **otomatis** (10 Okt 2026): `lembur = jam LEMBUR disetujui × tarifLembur`, `tarifLembur = upahSehari / 6`, `upahSehari = gajiPokok / hariKerjaBulan` (hari kalender dikurangi Minggu dan `holidays`, Sabtu hari kerja; `hariKerjaBulan()` di `lib/payroll-bulanan.ts`). Masih bisa dikoreksi HR; hitung ulang menimpa hanya yang masih sama dengan `lemburOtomatis` (`pakaiKoreksi`). `tanpaLembur` = 0 |
+| Payroll bulanan | **otomatis** (10 Okt 2026): `lembur = jam LEMBUR disetujui × tarifLembur`, `tarifLembur = gajiPokok / 26 / 8` (Firda, 10 Des 2026, `tarifLemburStaf()`; semula upahSehari / 6; tarif tetap per orang `tarifLemburTetap` menang), `upahSehari = gajiPokok / hariKerjaBulan` (hari kalender dikurangi Minggu dan `holidays`, Sabtu hari kerja; `hariKerjaBulan()` di `lib/payroll-bulanan.ts`). Masih bisa dikoreksi HR; hitung ulang menimpa hanya yang masih sama dengan `lemburOtomatis` (`pakaiKoreksi`). `tanpaLembur` = 0 |
 | Tidak dihitung lembur | `employees.tanpaLembur` (Data Karyawan → "Tidak dihitung lembur"; contoh Reinaldo, 10 Okt 2026): pengakuan lembur ditolak di form dan rules (`bolehDihitungLembur`), kolom lembur payroll bulanan dikunci nol |
 | Masuk hari libur | `overtimeRequests.jenis = 'MASUK_LIBUR'` (kosong = `LEMBUR`), diajukan dari menu Lembur → "Ajukan masuk hari libur", **boleh untuk tanggal yang akan datang**, tanggal harus Minggu atau terdaftar di `holidays` (`hariLibur()`, dicek di form, bukan rules), disetujui HR/Owner seperti lembur. **Bukan lembur: dianggap hari kerja biasa** (client, 10 Okt 2026). Di rekap kantor (`hitungRekap`, opsi `masukLibur` dari `ambilBahanRekap`), absen di hari libur yang pengajuannya DISETUJUI dihitung hadir + hari kerja (telat, tunjangan harian ikut), dicatat `masukLiburDisetujui`; tanpa persetujuan tetap `L` (`masukHariLibur`); disetujui tapi tidak datang tetap `L`, bukan alpa. `petaLemburDisetujui` melewatinya, jadi tidak pernah dibayar sebagai lembur. Pekerja lapangan tidak perlu apa-apa: payroll mingguan sudah membayar per hari absen. **Sabtu hari kerja biasa** |
 
@@ -333,6 +333,10 @@ Permintaan client lewat Bang Syam: gaji staf kantor di-cut-off **tanggal 26**, b
 - Tidak menyentuh `firestore.rules`, payroll mingguan lapangan, saldo cuti (tetap tahun kalender), maupun `gajiUntukBulan`/cicilan bon (tetap per bulan gaji).
 
 **Excel absensi per karyawan**: Rekap bulanan → "Excel per karyawan" (satu lembar per orang) dan tombol "Excel" per baris. Bentuknya meniru lembar *Attendance Info* mesin fingerprint lama. Datanya `susunKartuAbsen()` di `lib/kartu-absen.ts` (murni, diuji), berkasnya `lib/ekspor-kartu-absen.ts`. **Pratinjau slip perorangan**: Payroll bulanan → "Pratinjau slip" per baris, PDF tampil di modal (`pratinjauSlipPdf` di `lib/slip-gaji.ts`), cap DRAF selama belum dibayar.
+
+### Jawaban susulan Firda, payroll bulanan (10 Des 2026)
+
+Rincian di `README-PAYROLL-BULANAN.md`. Yang dipasang: **lupa absen pulang di hari kerja = alpa** mulai gaji `BULAN_MULAI_TANPA_PULANG_ALPA` (2026-12), hanya di payroll (rekap tetap kode `P`), menggugurkan uang rajin dan uang makan hari itu, kalau lapor Finance mengoreksi jam pulang lalu Hitung ulang. **Masuk Minggu/libur di pengali per jam** (`masukLiburHari` = Σ min(jam/8, 1); lewat 17.00 tetap lewat pengajuan lembur). **Uang makan lembur** (cara `HARI_LEMBUR`) hanya lembur yang selesai lewat `JAM_MINIMAL_UANG_MAKAN_LEMBUR` 22.00 (`hariLemburMalam`). **Calon izin setengah hari** (telat / pulang cepat > 2 jam, `kandidatSetengahHari`) hanya ditampilkan, Finance yang memutuskan. **`employees.tanggalKeluar`**: sesudahnya bukan alpa; hari kerja sebelum masuk/sesudah keluar = `hariLuarMasaKerja`, ditambahkan ke hari tidak dibayar (gaji pokok proporsional). **Keputusan Claude:** hari di luar masa kerja TIDAK menggugurkan uang rajin, dan lembur yang selesai tepat 22.00 belum dapat uang makan. Isian **Uang kerajinan** Owner disembunyikan (tampil hanya bila sudah terisi). Jatah sakit mulai bersih Januari 2027 (tidak ada perubahan kode: hanya payroll di aplikasi yang dihitung).
 
 ### Potongan BPJS (8 Okt 2026)
 

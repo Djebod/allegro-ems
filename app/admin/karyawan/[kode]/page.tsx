@@ -38,7 +38,7 @@ import {
   STATUS_KEPEGAWAIAN,
   STATUS_PTKP,
 } from "@/lib/constants";
-import { tanggalHariIni } from "@/lib/absensi";
+import { tanggalHariIni, tanggalPendek } from "@/lib/absensi";
 import { sinkronJatahTahunan } from "@/lib/data-cuti";
 import type {
   Employee,
@@ -316,6 +316,12 @@ function Isi({ kode }: { kode: string }) {
             <dt className="text-muted">Tanggal lahir</dt>
             <dd className="font-medium text-ink">{tampilTanggalLahir(karyawan.tanggalLahir)}</dd>
           </div>
+          {karyawan.tanggalKeluar && (
+            <div>
+              <dt className="text-muted">Tanggal keluar</dt>
+              <dd className="font-medium text-bahaya">{tanggalPendek(karyawan.tanggalKeluar)}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-muted">Divisi</dt>
             <dd className="font-medium text-ink">{karyawan.divisi || "—"}</dd>
@@ -764,6 +770,18 @@ function Isi({ kode }: { kode: string }) {
                 onChange={(e) => setUData({ ...uData, tanggalLahir: e.target.value })}
               />
             </Field>
+            <Field
+              label="Tanggal keluar"
+              bantuan="Hari terakhir bekerja. Sesudahnya tidak dihitung alpa, dan gaji pokok bulan itu dihitung sampai tanggal ini saja. Kosongkan bila masih bekerja."
+            >
+              <input
+                type="date"
+                className="input-dasar"
+                min={uData.joinDate || undefined}
+                value={uData.tanggalKeluar || ""}
+                onChange={(e) => setUData({ ...uData, tanggalKeluar: e.target.value })}
+              />
+            </Field>
           </div>
 
           <Field label="Alamat">
@@ -1041,6 +1059,7 @@ function Isi({ kode }: { kode: string }) {
                   ...(dataSendiri ? {} : { phone: uData.phone || "", address: uData.address || "" }),
                   joinDate: uData.joinDate || "",
                   tanggalLahir: uData.tanggalLahir || "",
+                  tanggalKeluar: uData.tanggalKeluar || "",
                   statusKepegawaian: uData.statusKepegawaian,
                   rekeningPembayar: uData.rekeningPembayar || "",
                   kontrakMulai: uData.kontrakMulai || "",

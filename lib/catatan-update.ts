@@ -31,6 +31,21 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     judul: "Tanggal lahir dan foto NPWP di data karyawan",
     poin: [
       {
+        teks: "Cuti sakit: surat dokter boleh menyusul. Unggah dari riwayat pengajuan (tombol Unggah surat) paling lambat 3 hari setelah masuk kembali. Tanpa surat, hari sakit memotong gaji.",
+      },
+      {
+        teks: "Kelola cuti: pengajuan sakit tanpa surat ditandai merah, dan bisa ditandai \"surat diterima\" bila suratnya diserahkan langsung.",
+        peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
+      },
+      {
+        teks: "Data karyawan: isian Tanggal keluar. Sesudah tanggal itu tidak dihitung alpa, dan gaji pokok bulan itu proporsional (begitu juga karyawan yang masuk di tengah bulan).",
+        peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
+      },
+      {
+        teks: "Payroll bulanan (jawaban Firda): tarif lembur tanpa tarif tetap kini gaji pokok / 26 / 8 per jam; lupa absen pulang dihitung alpa mulai gaji Desember 2026; masuk Minggu/libur yang tidak penuh dihitung per jam di pengali; uang makan lembur hanya untuk lembur lewat 22.00; daftar calon izin setengah hari (telat/pulang cepat lebih dari 2 jam) tampil di samping isiannya; isian Uang kerajinan lama milik Owner disembunyikan karena uang rajin sudah otomatis.",
+        peran: GAJI_STAF,
+      },
+      {
         teks: "Payroll bulanan → Ubah baris: bagian baru \"Dibagi ke\" untuk membayar gaji satu orang dari beberapa rekening atau membebankannya ke beberapa proyek (proyek, rekening, nominal). Sisanya dibayar dari rekening pembayar utama. Ringkasan per rekening ikut menghitungnya, ada ringkasan per proyek, dan Excel punya lembar Transfer.",
         peran: GAJI_STAF,
       },

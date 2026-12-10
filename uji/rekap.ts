@@ -195,5 +195,43 @@ cek("istirahat lebih dicatat", [ist.istirahatLebihKali, ist.istirahatLebihMenit]
 cek("istirahat terbuka hanya yang harinya lewat", ist.istirahatTerbuka, 1);
 cek("istirahat lebih tidak menambah denda", ist.dendaTelat, 0);
 
+console.log("\n== Jawaban susulan Firda (10 Des 2026) ==");
+cek("masuk Minggu: 8 jam + 8 jam = 2 hari untuk pengali", ml.masukLiburHari, 2);
+const ml2 = hitungRekap({
+  bulan: "2026-09", hariIni: "2026-09-30", karyawan: [kar("A")], libur: [],
+  cuti: [cuti("A", "TAHUNAN", "2026-09-01", "2026-09-30")],
+  absen: [absen("A", "2026-09-06", { workHours: 2 }), absen("A", "2026-09-13", { workHours: 10 })],
+  masukLibur: [masukLibur("A", "2026-09-06"), masukLibur("A", "2026-09-13")],
+}).baris[0];
+cek("masuk Minggu 2 jam = 0,25 hari, 10 jam tetap 1 hari", ml2.masukLiburHari, 1.25);
+const tp = hitungRekap({
+  bulan: "2026-09", hariIni: "2026-09-30", karyawan: [kar("A")], libur: [],
+  cuti: [cuti("A", "TAHUNAN", "2026-09-01", "2026-09-30")],
+  absen: [absen("A", "2026-09-06", { pulang: null })], masukLibur: [masukLibur("A", "2026-09-06")],
+}).baris[0];
+cek("tanpa pulang di hari libur dicatat terpisah", [tp.tidakAbsenPulang, tp.tidakAbsenPulangLibur], [1, 1]);
+const ks = hitungRekap({
+  bulan: "2026-09", hariIni: "2026-09-10", karyawan: [kar("A")], libur: [], cuti: [],
+  absen: [
+    absen("A", "2026-09-01", { terlambatMenit: 121 }),
+    absen("A", "2026-09-02", { terlambatMenit: 120 }),
+    absen("A", "2026-09-03", { pulangCepatMenit: 150 }),
+  ],
+}).baris[0];
+cek("calon izin setengah hari: lebih dari 2 jam saja", ks.kandidatSetengahHari, [
+  { tanggal: "2026-09-01", jenis: "TELAT", menit: 121 },
+  { tanggal: "2026-09-03", jenis: "PULANG_CEPAT", menit: 150 },
+]);
+const kel = hitungRekap({
+  bulan: "2026-09", hariIni: "2026-09-10", karyawan: [kar("A", { tanggalKeluar: "2026-09-04" })], libur: [], cuti: [],
+  absen: [absen("A", "2026-09-01"), absen("A", "2026-09-02"), absen("A", "2026-09-03"), absen("A", "2026-09-04")],
+}).baris[0];
+cek("sesudah tanggal keluar bukan alpa", [kel.alpa, kel.harian["2026-09-07"]], [0, ""]);
+const sr = (lain: Partial<PengajuanCuti>) => hitungRekap({
+  bulan: "2026-09", hariIni: "2026-09-10", karyawan: [kar("A")], libur: [], absen: [],
+  cuti: [{ ...cuti("A", "SAKIT", "2026-09-01", "2026-09-09"), ...lain }],
+}).baris[0].sakitTanpaSurat || 0;
+cek("sakit tanpa surat / bersurat / surat diterima Finance", [sr({}), sr({ lampiranUrl: "x" }), sr({ suratDiterimaOleh: "firda" })], [8, 0, 0]);
+
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

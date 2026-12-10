@@ -15,9 +15,10 @@ import {
   putuskanPengajuan,
   siapkanSaldo,
   sinkronJatahTahunan,
+  tandaiSuratSakitDiterima,
   ubahSaldo,
 } from "@/lib/data-cuti";
-import { JENIS_CUTI, jatahTahunanUntuk, sisaSakit, sisaTahunan } from "@/lib/cuti";
+import { JENIS_CUTI, batasSuratSakit, jatahTahunanUntuk, sisaSakit, sisaTahunan } from "@/lib/cuti";
 import KartuBatasKewenangan from "@/components/BatasKewenangan";
 import {
   BATAS_KOSONG,
@@ -304,6 +305,32 @@ function Isi() {
                         >
                           lihat lampiran
                         </a>
+                      )}
+                      {/* Surat sakit menyusul atau diserahkan langsung (Firda, 10 Des 2026). */}
+                      {p.jenis === "SAKIT" && !p.lampiranUrl && p.status !== "DITOLAK" && p.status !== "DIBATALKAN" && (
+                        <div className="mt-1 text-[10px]">
+                          {p.suratDiterimaOleh ? (
+                            <span className="text-muted">surat diterima {p.suratDiterimaOleh}</span>
+                          ) : (
+                            <span className="font-semibold text-red-700">
+                              tanpa surat · bisa menyusul s.d. {tanggalPendek(batasSuratSakit(p.tanggalSelesai))}
+                            </span>
+                          )}
+                          {p.employeeId !== profile?.employeeId && (
+                            <button
+                              className="ml-1 underline decoration-line underline-offset-2"
+                              onClick={async () => {
+                                try {
+                                  await tandaiSuratSakitDiterima(p, p.suratDiterimaOleh ? null : profile?.name || profile?.email || "");
+                                } catch {
+                                  setSalah("Tanda surat gagal disimpan. Pastikan Security Rules terbaru (v20) sudah di-publish.");
+                                }
+                              }}
+                            >
+                              {p.suratDiterimaOleh ? "batalkan" : "tandai surat diterima"}
+                            </button>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td>

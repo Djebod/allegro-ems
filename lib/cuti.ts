@@ -1,6 +1,7 @@
 "use client";
 
 import { keTanggal } from "@/lib/absensi";
+import { BATAS_SURAT_SAKIT_HARI } from "@/lib/constants";
 import type { HariLibur, PengajuanCuti, SaldoCuti } from "@/types";
 
 /** Jatah cuti tahunan menurut aturan perusahaan. */
@@ -43,8 +44,9 @@ export const JENIS_CUTI: Record<string, AturanJenis> = {
     potongSaldo: false,
     potongSakit: true,
     batasPerKejadian: 0,
-    wajibLampiran: true,
-    keterangan: "Wajib surat dokter. Tidak memotong cuti tahunan.",
+    // Surat boleh menyusul (Firda, 10 Des 2026); tanpa surat, harinya memotong gaji.
+    wajibLampiran: false,
+    keterangan: "Wajib surat dokter; boleh menyusul paling lambat 3 hari setelah masuk kembali. Tanpa surat, hari sakit memotong gaji. Tidak memotong cuti tahunan.",
   },
   MELAHIRKAN: {
     label: "Melahirkan",
@@ -276,6 +278,8 @@ export function periksaPengajuan(opsi: {
   jenis: string;
   jumlahHari: number;
   tanggalMulai: string;
+  /** Untuk menghitung batas surat sakit menyusul. */
+  tanggalSelesai?: string;
   saldo: SaldoCuti | null;
   mendesak: boolean;
   adaLampiran: boolean;
@@ -313,6 +317,12 @@ export function periksaPengajuan(opsi: {
     }
   }
 
+  if (opsi.jenis === "SAKIT" && !opsi.adaLampiran && opsi.tanggalSelesai) {
+    peringatan.push(
+      `Surat dokter belum dilampirkan. Unggah dari riwayat pengajuan paling lambat ${batasSuratSakit(opsi.tanggalSelesai)}; tanpa surat, hari sakit memotong gaji.`
+    );
+  }
+
   if (aturan.potongSakit) {
     const sisa = sisaSakit(opsi.saldo);
     if (opsi.jumlahHari > sisa) {
@@ -346,4 +356,32 @@ export function periksaPengajuan(opsi: {
   }
 
   return { boleh: true, peringatan };
+}
+
+/**
+ * Batas terakhir surat sakit menyusul: hari masuk kembali (sehari sesudah
+ * sakit selesai) + BATAS_SURAT_SAKIT_HARI. Sakit 10-11 -> masuk 12 -> batas 15.
+ * Rules memakai hitungan yang sama (`suratSakitMasihBoleh`).
+ */
+export function batasSuratSakit(tanggalSelesai: string): string {
+  const [t, b, h] = tanggalSelesai.split("-").map(Number);
+  return keTanggal(new Date(t, b - 1, h + 1 + BATAS_SURAT_SAKIT_HARI));
+}
+
+/** Pengajuan sakit yang suratnya masih boleh diunggah pemiliknya. */
+export function bolehSusulSurat(
+  p: Pick<PengajuanCuti, "jenis" | "status" | "lampiranUrl" | "tanggalSelesai">,
+  hariIni: string
+): boolean {
+  return (
+    p.jenis === "SAKIT" &&
+    (p.status === "DIAJUKAN" || p.status === "DISETUJUI") &&
+    !p.lampiranUrl &&
+    hariIni <= batasSuratSakit(p.tanggalSelesai)
+  );
+}
+
+/** Sakit dianggap bersurat bila ada lampiran atau ditandai diterima Finance/HR. */
+export function adaSuratSakit(p: Pick<PengajuanCuti, "lampiranUrl" | "suratDiterimaOleh">): boolean {
+  return Boolean(p.lampiranUrl || p.suratDiterimaOleh);
 }

@@ -245,7 +245,7 @@ Perlu dibangun:
 22. Masuk/keluar di tengah bulan: gaji pokok **proporsional** hari kerja yang dijalani. Perlu kolom tanggal keluar
     di data karyawan (belum ada); sekarang hari sebelum `joinDate` tidak dihitung alpa, jadi tetap dibayar penuh.
 
-## Pertanyaan susulan ke Firda (10 Des 2026) - MENUNGGU JAWABAN
+## Pertanyaan susulan ke Firda (10 Des 2026) - SUDAH DIJAWAB
 
 Dikirim lewat Bang Syam. Sebelum dijawab, no. 7 dan 15 di atas BELUM dibangun.
 
@@ -261,3 +261,15 @@ Dikirim lewat Bang Syam. Sebelum dijawab, no. 7 dan 15 di atas BELUM dibangun.
 6. Surat sakit susulan H+3 setelah masuk kembali (sakit 10-11, masuk 12, paling lambat 15)? Lewat batas =
    sakit tanpa surat (dipotong)?
 7. Kolom baru "Tanggal keluar" di Data Karyawan untuk gaji proporsional, diisi Firda?
+
+**Jawaban Firda (10 Des 2026), semua DIBANGUN (rules v20):**
+1. Masuk Minggu dibayar sesuai jam kerja (2 jam = 2/8 hari), tanpa minimal.
+2. Jatah sakit mulai bersih Januari 2027. Sakit Desember 2026 yang perlu disesuaikan: koreksi manual potongan di
+   formulir Isi (tidak ada perubahan kode).
+3. Lupa absen pulang = alpa mulai gaji Desember 2026.
+4. Istirahat tidak ditutup: dibiarkan (staf umumnya tidak absen istirahat).
+5. Isian Uang kerajinan Owner disembunyikan: setuju.
+6. Surat sakit H+3 setelah masuk kembali (sakit 10-11 -> batas 15); lewat batas tanpa surat = dipotong.
+7. Tanggal keluar diisi Firda.
+Ikut dibangun dari jawaban sebelumnya: no. 14 (calon izin setengah hari), 18 (tarif lembur gaji/26/8), 19 (uang makan
+lembur lewat 22.00), 22 (gaji proporsional masuk/keluar tengah bulan).

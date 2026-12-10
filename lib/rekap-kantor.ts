@@ -1,5 +1,5 @@
 import { keTanggal } from "@/lib/absensi";
-import { JENIS_CUTI } from "@/lib/cuti";
+import { BATAS_IZIN_JAM, JENIS_CUTI } from "@/lib/cuti";
 import { BATAS_SKOR_SP, golonganTelat } from "@/lib/denda-telat";
 import { jenisPengajuan } from "@/lib/lembur";
 import { tanggalPeriodeGaji } from "@/lib/periode-gaji";
@@ -86,6 +86,8 @@ export interface BarisRekap {
   capaiSp: boolean;
   pulangCepatMenit: number;
   tidakAbsenPulang: number;
+  /** Bagian dari `tidakAbsenPulang` yang jatuh di hari libur (masuk libur disetujui). */
+  tidakAbsenPulangLibur?: number;
   /** Istirahat lebih dari 1 jam: hanya dicatat, tanpa sanksi. */
   istirahatLebihKali: number;
   istirahatLebihMenit: number;
@@ -106,6 +108,16 @@ export interface BarisRekap {
   masukHariLibur: number;
   /** Datang di hari libur dengan pengajuan masuk hari libur yang disetujui: dihitung hari kerja biasa. */
   masukLiburDisetujui: number;
+  /**
+   * Masuk libur disetujui dalam satuan hari: jam kerja / 8, paling banyak 1
+   * per hari (Firda, 10 Des 2026: masuk Minggu 2 jam = 2/8 hari).
+   */
+  masukLiburHari?: number;
+  /**
+   * Hari yang telat atau pulang cepat lebih dari 2 jam: calon izin setengah
+   * hari (Firda, 10 Des 2026). Hanya daftar; Finance yang memutuskan dipotong.
+   */
+  kandidatSetengahHari?: KandidatSetengahHari[];
   jamKerja: number;
   /** Persen hadir (termasuk dinas) dari hari kerja yang sudah lewat. */
   persenHadir: number;
@@ -139,6 +151,12 @@ function hariMinggu(tanggal: string): boolean {
  * bulan itu - supaya orang yang sudah dinonaktifkan di tengah bulan tetap
  * terlihat kehadirannya.
  */
+export interface KandidatSetengahHari {
+  tanggal: string;
+  jenis: "TELAT" | "PULANG_CEPAT";
+  menit: number;
+}
+
 export function pesertaRekap(karyawan: Employee[], absen: AbsenKantor[]): Employee[] {
   const punyaAbsen = new Set(absen.map((a) => a.employeeId));
   // Direksi yang tidak wajib absen tidak masuk rekap sama sekali,
@@ -247,6 +265,8 @@ export function hitungRekap(opsi: {
 
     function kodeHari(t: string): KodeHari {
       if (e.joinDate && t < e.joinDate) return "";
+      // Sesudah hari terakhir bekerja: bukan alpa (Firda, 10 Des 2026).
+      if (e.tanggalKeluar && t > e.tanggalKeluar) return "";
 
       const a = absenPer.get(`${e.id}_${t}`);
       const hariLibur = t in libur;
@@ -260,10 +280,18 @@ export function hitungRekap(opsi: {
           }
           // Disetujui: hari ini diperlakukan persis hari kerja biasa di bawah.
           r.masukLiburDisetujui++;
+          r.masukLiburHari = Math.round(((r.masukLiburHari || 0) + Math.min(1, Math.max(0, a.workHours || 0) / 8)) * 10000) / 10000;
         }
         r.hariKerja++;
         r.hadir++;
         r.pulangCepatMenit += a.pulangCepatMenit || 0;
+        const batasSetengah = BATAS_IZIN_JAM * 60;
+        if ((a.terlambatMenit || 0) > batasSetengah) {
+          (r.kandidatSetengahHari ||= []).push({ tanggal: t, jenis: "TELAT", menit: a.terlambatMenit });
+        }
+        if ((a.pulangCepatMenit || 0) > batasSetengah) {
+          (r.kandidatSetengahHari ||= []).push({ tanggal: t, jenis: "PULANG_CEPAT", menit: a.pulangCepatMenit || 0 });
+        }
         if ((a.istirahatLebihMenit || 0) > 0) {
           r.istirahatLebihKali++;
           r.istirahatLebihMenit += a.istirahatLebihMenit || 0;
@@ -293,6 +321,7 @@ export function hitungRekap(opsi: {
         // Hari ini belum selesai, jadi belum absen pulang bukan kesalahan.
         if (!a.pulang && t < opsi.hariIni) {
           r.tidakAbsenPulang++;
+          if (hariLibur) r.tidakAbsenPulangLibur = (r.tidakAbsenPulangLibur || 0) + 1;
           return "P";
         }
         return a.terlambatMenit > 0 ? "T" : "H";
@@ -310,7 +339,8 @@ export function hitungRekap(opsi: {
         if (c.status !== "DISETUJUI") continue;
         const k = kodeCuti(c.jenis);
         if (k === "S") {
-          if (!c.lampiranUrl) r.sakitTanpaSurat = (r.sakitTanpaSurat || 0) + 1;
+          // Surat bisa menyusul, atau ditandai diterima Finance (Firda, 10 Des 2026).
+          if (!c.lampiranUrl && !c.suratDiterimaOleh) r.sakitTanpaSurat = (r.sakitTanpaSurat || 0) + 1;
           return r.sakit++, "S";
         }
         if (k === "D") return r.dinas++, "D";
