@@ -39,23 +39,66 @@ export function pesanGagalLokasi(kode: number | null): string {
  *
  * Izin yang ditolak (kode 1) tidak dicoba ulang karena hasilnya pasti sama.
  * Gagal → Error berisi pesan yang sudah siap ditampilkan.
+ *
+ * Batas keseluruhan (10 Des 2026, HP Firda macet di "Mengambil lokasi…"):
+ * timeout bawaan browser baru berjalan SETELAH izin lokasi dijawab. Kalau
+ * pertanyaan izinnya tertutup/tersembunyi, atau Chrome belum diberi izin
+ * lokasi oleh Android, browser tidak pernah memanggil balik dan tombol diam
+ * selamanya. Sekarang dihentikan paling lama BATAS_TOTAL_MS dengan pesan
+ * langkah perbaikan.
  */
+const BATAS_TOTAL_MS = 35000;
+
+const PESAN_MACET =
+  "Lokasi belum diberikan oleh HP. Ketuk ikon di kiri alamat situs → Izin → Lokasi → Izinkan. " +
+  "Kalau tidak ada: Setelan HP → Aplikasi → Chrome → Izin → Lokasi → Izinkan, dan nyalakan Lokasi/GPS. " +
+  "Lalu tutup tab ini, buka lagi, dan coba absen lagi.";
+
+/** Status izin lokasi situs ini bila browser mendukung; null bila tidak diketahui. */
+async function statusIzinLokasi(): Promise<PermissionState | null> {
+  try {
+    if (typeof navigator === "undefined" || !navigator.permissions?.query) return null;
+    const s = await navigator.permissions.query({ name: "geolocation" as PermissionName });
+    return s.state;
+  } catch {
+    return null;
+  }
+}
+
 export function ambilPosisi(): Promise<GeolocationPosition> {
   return new Promise((selesai, gagal) => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       gagal(new Error("Perangkat ini tidak mendukung GPS."));
       return;
     }
+    let beres = false;
+    const ok = (p: GeolocationPosition) => {
+      if (beres) return;
+      beres = true;
+      clearTimeout(jaga);
+      selesai(p);
+    };
+    const tolak = (pesan: string) => {
+      if (beres) return;
+      beres = true;
+      clearTimeout(jaga);
+      gagal(new Error(pesan));
+    };
+    const jaga = setTimeout(async () => {
+      const izin = await statusIzinLokasi();
+      tolak(izin === "denied" ? pesanGagalLokasi(1) : izin === "granted" ? pesanGagalLokasi(3) : PESAN_MACET);
+    }, BATAS_TOTAL_MS);
+
     navigator.geolocation.getCurrentPosition(
-      selesai,
+      ok,
       (e1) => {
         if (e1.code === 1) {
-          gagal(new Error(pesanGagalLokasi(1)));
+          tolak(pesanGagalLokasi(1));
           return;
         }
         navigator.geolocation.getCurrentPosition(
-          selesai,
-          (e2) => gagal(new Error(pesanGagalLokasi(e2.code))),
+          ok,
+          (e2) => tolak(pesanGagalLokasi(e2.code)),
           { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
         );
       },
