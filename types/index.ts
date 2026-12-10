@@ -925,6 +925,20 @@ export interface ItemPayrollBulanan {
   lemburOtomatis?: number;
   potonganAlpaOtomatis?: number;
   /**
+   * Sejak 10 Des 2026 (jawaban Firda) "potongan alpa" = potongan tidak masuk:
+   * alpa + izin + sakit yang sudah lewat jatah 6 hari setahun. Kosong pada
+   * payroll yang dihitung sebelum itu (hanya alpa).
+   */
+  hariTidakDibayar?: number;
+  /** Hari sakit BERSURAT di payroll bulan-bulan sebelumnya pada tahun yang sama. */
+  sakitSebelumnya?: number;
+  /** Hari sakit bulan ini yang dipotong: tanpa surat + bersurat yang melewati jatah. */
+  sakitDipotong?: number;
+  /** Hari sakit bulan ini tanpa lampiran surat sakit (langsung dipotong, tidak memakai jatah). */
+  sakitTanpaSurat?: number;
+  /** Hari sakit bulan ini dengan surat (memakai jatah 6 hari setahun). */
+  sakitBersurat?: number;
+  /**
    * Uang rajin tetap diisi Owner (client A3, 10 Okt 2026); sistem hanya
    * menandai layak atau tidak: gugur bila ada telat, alpa, izin, sakit,
    * atau cuti bulan itu. `penggugurUangRajin` menyebut sebabnya.

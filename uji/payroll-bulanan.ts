@@ -1,4 +1,4 @@
-import { faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
+import { hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import type { EmployeeLoan, GajiBulanan } from "@/types";
 
@@ -123,20 +123,20 @@ cek("payroll lama tanpa penanda otomatis: isian dianggap manual", susunItemBulan
 
 console.log("\n== Uang rajin (client A3, 10 Okt 2026): manual, sistem menandai layak/tidak ==");
 const rajin: BarisRekap = { ...rekap, terlambatKali: 0, terlambatMenit: 0, alpa: 0, izin: 0, sakit: 0, cuti: 0, dinas: 2 };
-cek("tanpa telat/alpa/izin/sakit/cuti -> layak, dinas tidak menggugurkan", periksaUangRajin(rajin), { layak: true, penggugur: [] });
+cek("tanpa telat/alpa/izin/sakit -> layak, dinas tidak menggugurkan", periksaUangRajin(rajin), { layak: true, penggugur: [] });
 cek("telat menggugurkan", periksaUangRajin({ ...rajin, terlambatKali: 1, terlambatMenit: 5 }), { layak: false, penggugur: ["telat 1 kali"] });
 cek("alpa menggugurkan", periksaUangRajin({ ...rajin, alpa: 1 }).penggugur, ["alpa 1 hari"]);
 cek("izin menggugurkan", periksaUangRajin({ ...rajin, izin: 1 }).penggugur, ["izin 1 hari"]);
 cek("sakit menggugurkan", periksaUangRajin({ ...rajin, sakit: 2 }).penggugur, ["sakit 2 hari"]);
-cek("cuti menggugurkan", periksaUangRajin({ ...rajin, cuti: 1 }).penggugur, ["cuti 1 hari"]);
-cek("semua penggugur disebut", periksaUangRajin(rekap).penggugur, ["telat 3 kali", "alpa 2 hari", "cuti 1 hari"]);
+cek("cuti TIDAK menggugurkan (Firda, 10 Des 2026)", periksaUangRajin({ ...rajin, cuti: 3 }), { layak: true, penggugur: [] });
+cek("semua penggugur disebut", periksaUangRajin(rekap).penggugur, ["telat 3 kali", "alpa 2 hari"]);
 const itemRajin = susunItemBulanan({ bulan: "2026-09", rekap: rajin, gaji: riwayat[1], bon: undefined });
 cek("penanda tersimpan di baris payroll", [itemRajin.layakUangRajin, itemRajin.penggugurUangRajin], [true, []]);
-cek("penanda tidak layak tersimpan", [item.layakUangRajin, item.penggugurUangRajin], [false, ["telat 3 kali", "alpa 2 hari", "cuti 1 hari"]]);
+cek("penanda tidak layak tersimpan", [item.layakUangRajin, item.penggugurUangRajin], [false, ["telat 3 kali", "alpa 2 hari"]]);
 cek("uang rajin tetap nol sampai diisi Owner", itemRajin.uangKerajinan, 0);
 
 console.log("\n== Peringatan ==");
-cek("uang rajin diisi padahal tidak layak", peringatanItem({ ...item, uangKerajinan: 100_000 }).includes("Uang kerajinan diisi padahal telat 3 kali, alpa 2 hari, cuti 1 hari"), true);
+cek("uang rajin diisi padahal tidak layak", peringatanItem({ ...item, uangKerajinan: 100_000 }).includes("Uang kerajinan diisi padahal telat 3 kali, alpa 2 hari"), true);
 cek("uang rajin diisi dan layak -> tidak diperingatkan", peringatanItem({ ...itemRajin, uangKerajinan: 100_000 }).some((p) => p.includes("kerajinan")), false);
 cek("alpa tetapi potongan nol", peringatanItem({ ...item, potonganAlpa: 0 }).includes("2 hari alpa, tetapi potongan alpa nol"), true);
 cek("alpa dengan potongan otomatis tidak diperingatkan", peringatanItem(item).some((p) => p.includes("alpa")), false);
@@ -198,6 +198,20 @@ cek("tarif tetap mengalahkan rumus", [lemburTetap.tarifLembur, lemburTetap.lembu
 cek("tarif tetap tidak mengubah upah sehari / potongan alpa", [lemburTetap.upahSehari, lemburTetap.potonganAlpa], [oto.upahSehari, oto.potonganAlpa]);
 cek("tarif tetap nol = ikut rumus", susunItemBulanan({ ...dasarOto, gaji: { ...dasarOto.gaji, tarifLemburTetap: 0 } as any }).tarifLembur, oto.tarifLembur);
 cek("tanpa lembur tetap nol walau ada tarif tetap", susunItemBulanan({ ...dasarOto, gaji: { ...dasarOto.gaji, tarifLemburTetap: 25_000 } as any, tanpaLembur: true }).lembur, 0);
+
+console.log("\n== Potongan tidak masuk: alpa + izin + sakit lewat jatah (Firda, 10 Des 2026) ==");
+cek("sakit masih dalam jatah 6 hari setahun -> tidak dipotong", [sakitDipotong(2, 0), sakitDipotong(2, 4)], [0, 0]);
+cek("hari ke-7 dst dipotong", [sakitDipotong(1, 6), sakitDipotong(3, 5), sakitDipotong(8, 0), sakitDipotong(2, 9)], [1, 2, 2, 2]);
+cek("cuti tidak memotong; izin dan alpa memotong", hariTidakDibayar({ alpa: 1, izin: 2, sakit: 3 }, 0), 3);
+cek("sakit lewat jatah ikut memotong", hariTidakDibayar({ alpa: 1, izin: 2, sakit: 3 }, 5), 5);
+cek("sakit tanpa surat langsung dipotong dan tidak memakai jatah", [sakitDipotong(3, 0, 2), sakitDipotong(3, 5, 2), sakitDipotong(2, 6, 2), sakitDipotong(2, 0, 9)], [2, 2, 2, 2]);
+const tanpaSurat = susunItemBulanan({ ...dasarOto, rekap: { ...rekap, alpa: 0, izin: 0, sakit: 3, sakitTanpaSurat: 2 }, sakitSebelumnya: 5 });
+cek("baris payroll memisahkan sakit bersurat dan tanpa surat", [tanpaSurat.sakitTanpaSurat, tanpaSurat.sakitBersurat, tanpaSurat.sakitDipotong, tanpaSurat.potonganAlpa], [2, 1, 2, 2 * 180_000]);
+const izinItem = susunItemBulanan({ ...dasarOto, rekap: { ...rekap, alpa: 1, izin: 2, sakit: 2, cuti: 4 }, sakitSebelumnya: 5 });
+cek("potongan = (alpa 1 + izin 2 + sakit lewat 1) x upah sehari", [izinItem.hariTidakDibayar, izinItem.sakitDipotong, izinItem.potonganAlpa], [4, 1, 4 * 180_000]);
+const izinProrata = susunItemBulanan({ bulan: "2026-09", rekap: { ...rekap, hadir: 22, alpa: 1, izin: 2 }, gaji: gajiP, bon: undefined, jenisTunjangan: jenisP, hariKerjaBulan: 25 });
+cek("prorata: izin ikut mengurangi pengali uang makan", (izinProrata.tunjangan || []).find((x) => x.jenisId === "mkn")?.jumlahSatuan, 0.88);
+cek("peringatan izin tanpa potongan", peringatanItem({ ...izinItem, potonganAlpa: 0 }).some((x) => x.includes("4 hari tidak dibayar")), true);
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

@@ -501,7 +501,7 @@ function Isi({ bulan }: { bulan: string }) {
               <th className="text-right">Tambahan</th>
               <th className="text-right">Kotor</th>
               <th className="text-right">Denda</th>
-              <th className="text-right">Pot. alpa</th>
+              <th className="text-right">Pot. tidak masuk</th>
               <th className="text-right">Pot. bon</th>
               <th className="text-right">BPJS</th>
               <th className="text-right">Pot. lain</th>
@@ -693,7 +693,7 @@ function Isi({ bulan }: { bulan: string }) {
                 bantuan={[
                   adalahOwner ? "" : "Hanya Owner yang bisa mengisi",
                   ubah.layakUangRajin === true
-                    ? "Layak: tidak ada telat, alpa, izin, sakit, maupun cuti bulan ini"
+                    ? "Layak: tidak ada telat, alpa, izin, maupun sakit bulan ini (cuti tidak menggugurkan)"
                     : ubah.layakUangRajin === false
                       ? `Tidak layak: ${(ubah.penggugurUangRajin || []).join(", ")}`
                       : "",
@@ -748,10 +748,12 @@ function Isi({ bulan }: { bulan: string }) {
                 <input className="input-dasar" disabled value={r(ubah.dendaTelat)} />
               </Field>
               <Field
-                label="Potongan alpa"
+                label="Potongan tidak masuk (alpa, izin, sakit tanpa surat / lewat jatah)"
                 bantuan={
                   ubah.upahSehari
-                    ? `Otomatis: ${ubah.alpa} hari alpa × ${r(ubah.upahSehari)} (gaji pokok / ${ubah.hariKerjaBulan} hari kerja) = ${r(ubah.potonganAlpaOtomatis || 0)}`
+                    ? ubah.hariTidakDibayar === undefined
+                      ? `Otomatis: ${ubah.alpa} hari alpa × ${r(ubah.upahSehari)} (gaji pokok / ${ubah.hariKerjaBulan} hari kerja) = ${r(ubah.potonganAlpaOtomatis || 0)}. Hitung ulang supaya izin dan sakit ikut dihitung.`
+                      : `Otomatis: ${ubah.hariTidakDibayar} hari (alpa ${ubah.alpa}, izin ${ubah.izin}, sakit dipotong ${ubah.sakitDipotong || 0}: tanpa surat ${ubah.sakitTanpaSurat || 0} + lewat jatah ${(ubah.sakitDipotong || 0) - (ubah.sakitTanpaSurat || 0)}) × ${r(ubah.upahSehari)} (gaji pokok / ${ubah.hariKerjaBulan} hari kerja) = ${r(ubah.potonganAlpaOtomatis || 0)}. Sakit bersurat tahun ini: ${(ubah.sakitSebelumnya || 0) + (ubah.sakitBersurat ?? ubah.sakit)} dari jatah 6 hari. Izin setengah hari: koreksi angkanya di sini.`
                     : ubah.alpa
                       ? `${ubah.alpa} hari alpa bulan ini`
                       : undefined

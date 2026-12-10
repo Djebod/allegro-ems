@@ -352,7 +352,7 @@ function halamanGaji(doc: JsPDF, s: DataSlip, logoUrl: string | null, autoTable:
 
   barisGaji("Potongan Kasbon", "", "", "", ribu(s.potonganBon), true);
   barisGaji("Potongan Telat", "", "", "", ribu(s.dendaTelat), true);
-  if (s.potonganAlpa) barisGaji("Potongan Alpa", "", "", "", ribu(s.potonganAlpa), true);
+  if (s.potonganAlpa) barisGaji("Potongan Tidak Masuk", "", "", "", ribu(s.potonganAlpa), true);
   // BPJS dipisah di slip (client A6, 10 Okt 2026); slip lama hanya punya totalnya.
   if (s.potonganBpjsKesehatan || s.potonganBpjsKetenagakerjaan) {
     if (s.potonganBpjsKesehatan) barisGaji("Potongan BPJS Kesehatan", "", "", "", ribu(s.potonganBpjsKesehatan), true);

@@ -93,6 +93,11 @@ export interface BarisRekap {
   istirahatTerbuka: number;
   cuti: number;
   sakit: number;
+  /**
+   * Bagian dari `sakit` yang pengajuannya TANPA lampiran surat sakit: langsung
+   * dipotong gaji dan tidak memakai jatah 6 hari (Firda, 10 Des 2026).
+   */
+  sakitTanpaSurat?: number;
   izin: number;
   dinas: number;
   menunggu: number;
@@ -304,7 +309,10 @@ export function hitungRekap(opsi: {
       for (const c of pada) {
         if (c.status !== "DISETUJUI") continue;
         const k = kodeCuti(c.jenis);
-        if (k === "S") return r.sakit++, "S";
+        if (k === "S") {
+          if (!c.lampiranUrl) r.sakitTanpaSurat = (r.sakitTanpaSurat || 0) + 1;
+          return r.sakit++, "S";
+        }
         if (k === "D") return r.dinas++, "D";
         if (k === "I") return r.izin++, "I";
         if (k === "C") return r.cuti++, "C";

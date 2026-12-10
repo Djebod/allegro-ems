@@ -143,3 +143,28 @@ Tambahan:
   dipotong (tidak mau diganggu) -> perlu pilihan per izin.
 - Beberapa orang punya **batas pengali gaji pokok maksimal 1,3** (sudah termasuk uang hari Minggu dan
   lembur), sesuai kesepakatan; diminta otomatis.
+
+## Jawaban susulan Firda (10 Des 2026)
+
+1. Sakit: jatah **6 hari setahun**; hari ke-7 dst. dipotong. -> DIBANGUN (`sakitDipotong`, `JATAH_SAKIT_SETAHUN`).
+   Sakit tahun berjalan dijumlah dari `payrollBulananItems.sakit` bulan-bulan sebelumnya tahun yang sama
+   (bulan yang tidak punya payroll di aplikasi tidak terhitung).
+2. Izin memotong gaji pokok **semua staf**. -> DIBANGUN (`hariTidakDibayar` = alpa + izin + sakit lewat
+   jatah; dipakai potongan dan pengali prorata). Kolom tetap bernama `potonganAlpa` (rules tidak berubah),
+   labelnya di layar/slip "Potongan tidak masuk".
+3. Izin setengah hari: **Firda yang menentukan** dipotong atau dianggap masuk. Sementara: Firda mengoreksi
+   angka potongan di formulir Isi. Belum ada pilihan per izin.
+4. Pengali gaji pokok (termasuk hari Minggu dan lembur):
+   `total masuk kerja / total hari kerja kalender + (total jam lembur / 8) / 26`. BELUM dibangun -
+   belum jelas berlaku untuk siapa dan bagaimana hubungannya dengan tarif lembur per jam.
+5. Uang Minggu terpisah hanya untuk **Ichsan**, satuannya ditentukan Ko Fred. BELUM dibangun.
+6. Batas pengali 1,3: kelebihannya **hangus**. BELUM dibangun (bergantung no. 4).
+7. Tarif lembur: Firda yang mengisi. -> sudah ada (`gajiBulanan.tarifLemburTetap`).
+8. Uang rajin: nominal **beda per orang**, mau otomatis. Cuti tetap dapat -> DIBANGUN (penanda layak).
+   Telat masih dipastikan Firda (sementara tetap menggugurkan). Alpa, izin, sakit, masuk setengah hari
+   menggugurkan. Pengisian otomatis BELUM dibangun (uang kerajinan di rules hanya boleh diubah Owner).
+
+**Ralat Firda (10 Des 2026):** yang tidak dipotong hanya sakit yang **melampirkan surat sakit**
+(`leaveRequests.lampiranUrl` terisi). Sakit tanpa surat langsung dipotong dan **tidak memakai** jatah 6 hari.
+-> DIBANGUN: `BarisRekap.sakitTanpaSurat`, baris payroll `sakitTanpaSurat`/`sakitBersurat`; jatah setahun
+dijumlah dari `sakitBersurat` (payroll lama tanpa kolom itu dianggap bersurat semua).

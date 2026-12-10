@@ -238,6 +238,23 @@ export function pantauItemBulanan(
  * "hitung ulang", supaya keduanya mustahil memakai aturan berbeda.
  */
 async function susunSemua(bulan: string, lama: Map<string, IsianLama> = new Map()) {
+  // Sakit BERSURAT yang sudah tercatat di payroll bulan-bulan sebelumnya
+  // tahun ini, untuk jatah 6 hari setahun. Bulan tanpa payroll di aplikasi
+  // tidak terhitung; payroll lama yang belum memisahkan surat dianggap
+  // bersurat semua.
+  const sakitSnap = await getDocs(
+    query(
+      collection(dbClient(), "payrollBulananItems"),
+      where("payrollId", ">=", `${bulan.slice(0, 4)}-01`),
+      where("payrollId", "<", bulan)
+    )
+  );
+  const sakitSebelumnya = new Map<string, number>();
+  sakitSnap.docs.forEach((d) => {
+    const x = d.data() as ItemPayrollBulanan;
+    sakitSebelumnya.set(x.employeeId, (sakitSebelumnya.get(x.employeeId) || 0) + (Number(x.sakitBersurat ?? x.sakit) || 0));
+  });
+
   const [bahan, gajiSnap, bon, jenisSnap] = await Promise.all([
     ambilBahanRekap(bulan),
     getDocs(collection(dbClient(), "gajiBulanan")),
@@ -273,6 +290,7 @@ async function susunSemua(bulan: string, lama: Map<string, IsianLama> = new Map(
       // LEMBUR dan DISETUJUI disaring di totalJamLemburDisetujui.
       jamLembur: totalJamLemburDisetujui(bahan.masukLibur, r.employeeId),
       tanpaLembur: !!karyawan?.tanpaLembur,
+      sakitSebelumnya: sakitSebelumnya.get(r.employeeId) || 0,
       lama: lama.get(r.employeeId),
     });
   });

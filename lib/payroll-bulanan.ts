@@ -20,7 +20,8 @@ import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, It
  *             potongan BPJS (dari iuran di data karyawan), dan sejak
  *             10 Okt 2026 (jawaban client A1, A2) lembur serta potongan alpa:
  *               upah sehari    = gaji pokok / hari kerja bulan itu
- *               potongan alpa  = hari alpa x upah sehari
+ *               potongan alpa  = hari tidak dibayar x upah sehari (alpa + izin +
+ *                                sakit lewat jatah, Firda 10 Des 2026)
  *               lembur         = jam disetujui x (upah sehari / 6)
  *             Keduanya masih bisa dikoreksi HR; hitung ulang hanya menimpa
  *             yang belum dikoreksi (lihat `pakaiKoreksi`).
@@ -56,15 +57,49 @@ export function upahSehariStaf(gajiPokok: number, hariKerja: number): number {
  * cuti. Dinas luar tidak menggugurkan karena tetap bekerja.
  */
 export function periksaUangRajin(
-  r: Pick<BarisRekap, "terlambatKali" | "alpa" | "izin" | "sakit" | "cuti"> & Partial<BarisRekap>
+  r: Pick<BarisRekap, "terlambatKali" | "alpa" | "izin" | "sakit"> & Partial<BarisRekap>
 ): { layak: boolean; penggugur: string[] } {
   const penggugur: string[] = [];
+  // Telat: Firda (10 Des 2026) masih memastikan apakah menggugurkan; sampai
+  // ada jawaban, aturan lama (menggugurkan) dipertahankan.
   if (r.terlambatKali > 0) penggugur.push(`telat ${r.terlambatKali} kali`);
   if (r.alpa > 0) penggugur.push(`alpa ${r.alpa} hari`);
   if (r.izin > 0) penggugur.push(`izin ${r.izin} hari`);
   if (r.sakit > 0) penggugur.push(`sakit ${r.sakit} hari`);
-  if (r.cuti > 0) penggugur.push(`cuti ${r.cuti} hari`);
+  // Cuti TIDAK menggugurkan (jawaban Firda, 10 Des 2026).
   return { layak: penggugur.length === 0, penggugur };
+}
+
+/**
+ * Jatah sakit BERSURAT yang tetap dibayar dalam setahun; hari ke-7 dst.
+ * dipotong. Sakit tanpa lampiran surat langsung dipotong dan tidak memakai
+ * jatah (Firda, 10 Des 2026).
+ */
+export const JATAH_SAKIT_SETAHUN = 6;
+
+/**
+ * Berapa hari sakit BULAN INI yang dipotong: semua yang tanpa surat, ditambah
+ * yang bersurat tetapi jatahnya sudah habis (mengingat sakit bersurat di
+ * bulan-bulan sebelumnya pada tahun yang sama).
+ */
+export function sakitDipotong(sakitBulanIni: number, sakitSebelumnya: number, tanpaSurat = 0): number {
+  const kini = Math.max(0, sakitBulanIni || 0);
+  const tanpa = Math.min(kini, Math.max(0, tanpaSurat || 0));
+  const bersurat = kini - tanpa;
+  const dulu = Math.max(0, sakitSebelumnya || 0);
+  return tanpa + Math.max(0, dulu + bersurat - JATAH_SAKIT_SETAHUN) - Math.max(0, dulu - JATAH_SAKIT_SETAHUN);
+}
+
+/**
+ * Hari yang tidak dibayar bulan itu: alpa + izin tidak masuk + sakit yang
+ * lewat jatah. Cuti tidak memotong. Berlaku untuk semua staf dan kedua tipe
+ * hitung (jawaban Firda, 10 Des 2026).
+ */
+export function hariTidakDibayar(
+  r: Pick<BarisRekap, "alpa" | "izin" | "sakit" | "sakitTanpaSurat">,
+  sakitSebelumnya = 0
+): number {
+  return Math.max(0, r.alpa || 0) + Math.max(0, r.izin || 0) + sakitDipotong(r.sakit, sakitSebelumnya, r.sakitTanpaSurat);
 }
 
 /**
@@ -161,13 +196,11 @@ export const NAMA_TIPE_HITUNG: Record<TipeHitungGaji, string> = {
 };
 
 /**
- * Bagian gaji pokok yang tetap dibayar setelah potongan alpa:
- * (hari kerja sebulan - hari alpa) / hari kerja sebulan, dibulatkan 4 angka
- * supaya yang tercetak di slip sama dengan yang dikalikan. Sengaja memakai
- * alpa saja - sama dengan satu-satunya hal yang memotong gaji pokok - jadi
- * cuti, sakit, dan izin tidak mengurangi. KEPUTUSAN CLAUDE (10 Des 2026),
- * belum dikonfirmasi Finance; kalau ternyata cuti/sakit/izin ikut
- * mengurangi, ubahnya di sini saja.
+ * Bagian gaji pokok yang tetap dibayar setelah potongan tidak masuk:
+ * (hari kerja sebulan - hari tidak dibayar) / hari kerja sebulan, dibulatkan
+ * 4 angka supaya yang tercetak di slip sama dengan yang dikalikan. Rumus
+ * dikonfirmasi Firda (10 Des 2026); "hari tidak dibayar" = `hariTidakDibayar`
+ * (alpa + izin + sakit lewat jatah), sama dengan yang memotong gaji pokok.
  */
 export function faktorKehadiran(alpa: number, hariKerjaSebulan: number): number {
   if (!(hariKerjaSebulan > 0)) return 1;
@@ -270,6 +303,8 @@ export function susunItemBulanan(opsi: {
   hariKerjaBulan?: number;
   /** Jam lembur (jenis LEMBUR) yang disetujui bulan itu. Kosong = 0. */
   jamLembur?: number;
+  /** Hari sakit BERSURAT di payroll bulan-bulan sebelumnya tahun yang sama (untuk jatah 6 hari). Kosong = 0. */
+  sakitSebelumnya?: number;
   /** Karyawan yang tidak dihitung lembur (employees.tanpaLembur): lembur dikunci nol. */
   tanpaLembur?: boolean;
   /** Isian dari hitungan sebelumnya, supaya hitung ulang tidak menghapus koreksi. */
@@ -278,14 +313,16 @@ export function susunItemBulanan(opsi: {
   const r = opsi.rekap;
   const lama = opsi.lama || {};
   const hariKerjaSebulan = opsi.hariKerjaBulan ?? r.hariKerja;
-  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(r.alpa, hariKerjaSebulan));
+  const sakitSebelumnya = Math.max(0, opsi.sakitSebelumnya || 0);
+  const tidakDibayar = hariTidakDibayar(r, sakitSebelumnya);
+  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(tidakDibayar, hariKerjaSebulan));
   const upahSehari = upahSehariStaf(opsi.gaji?.gajiPokok || 0, hariKerjaSebulan);
   // Tarif yang sudah disepakati per orang mengalahkan rumus (jawaban Firda, 10 Des 2026).
   const tarifTetap = Math.max(0, Math.round(opsi.gaji?.tarifLemburTetap || 0));
   const tarifLembur = tarifTetap || tarifLemburPerJam(upahSehari);
   const lemburJam = opsi.tanpaLembur ? 0 : Math.max(0, opsi.jamLembur || 0);
   const lemburOtomatis = Math.round(lemburJam * tarifLembur);
-  const potonganAlpaOtomatis = Math.round(r.alpa * upahSehari);
+  const potonganAlpaOtomatis = Math.round(tidakDibayar * upahSehari);
   const lembur = opsi.tanpaLembur ? 0 : pakaiKoreksi(lama.lembur, lama.lemburOtomatis, lemburOtomatis);
   const uangRajin = periksaUangRajin(r);
 
@@ -331,6 +368,11 @@ export function susunItemBulanan(opsi: {
     lemburJam,
     lemburOtomatis,
     potonganAlpaOtomatis,
+    hariTidakDibayar: tidakDibayar,
+    sakitSebelumnya,
+    sakitDipotong: sakitDipotong(r.sakit, sakitSebelumnya, r.sakitTanpaSurat),
+    sakitTanpaSurat: Math.min(r.sakit, Math.max(0, r.sakitTanpaSurat || 0)),
+    sakitBersurat: r.sakit - Math.min(r.sakit, Math.max(0, r.sakitTanpaSurat || 0)),
     layakUangRajin: uangRajin.layak,
     penggugurUangRajin: uangRajin.penggugur,
 
@@ -363,7 +405,12 @@ export function susunItemBulanan(opsi: {
 export function peringatanItem(i: ItemBaru): string[] {
   const p: string[] = [];
   if (i.gajiPokok <= 0) p.push("Gaji pokok belum diisi");
-  if (i.alpa > 0 && i.potonganAlpa === 0) p.push(`${i.alpa} hari alpa, tetapi potongan alpa nol`);
+  const tidakDibayar = i.hariTidakDibayar ?? i.alpa;
+  if (tidakDibayar > 0 && i.potonganAlpa === 0) {
+    p.push(i.hariTidakDibayar === undefined || i.hariTidakDibayar === i.alpa
+      ? `${i.alpa} hari alpa, tetapi potongan alpa nol`
+      : `${tidakDibayar} hari tidak dibayar (alpa/izin/sakit), tetapi potongannya nol`);
+  }
   if (i.uangKerajinan > 0 && i.layakUangRajin === false) {
     p.push(`Uang kerajinan diisi padahal ${(i.penggugurUangRajin || []).join(", ")}`);
   }

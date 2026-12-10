@@ -43,6 +43,14 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: GAJI_STAF,
       },
       {
+        teks: "Payroll bulanan: potongan tidak masuk kini menghitung alpa, izin tidak masuk, dan sakit. Sakit yang melampirkan surat sakit tidak dipotong sampai 6 hari setahun (hari ke-7 dan seterusnya dipotong); sakit tanpa lampiran surat langsung dipotong dan tidak mengurangi jatah 6 hari itu. Cuti tidak memotong. Berlaku untuk semua staf saat payroll dihitung atau dihitung ulang; angkanya masih bisa dikoreksi, misalnya untuk izin setengah hari.",
+        peran: GAJI_STAF,
+      },
+      {
+        teks: "Payroll bulanan: cuti tidak lagi menggugurkan tanda layak uang kerajinan. Alpa, izin, dan sakit tetap menggugurkan.",
+        peran: GAJI_STAF,
+      },
+      {
         teks: "Payroll bulanan → Gaji pokok → Ubah: ada isian Tarif lembur per jam untuk orang yang tarifnya sudah disepakati. Kalau dikosongkan, lembur tetap dihitung otomatis dari gaji pokok seperti biasa.",
         peran: GAJI_STAF,
       },
