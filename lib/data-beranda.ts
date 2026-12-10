@@ -76,6 +76,8 @@ export async function ambilRingkasanTindakan(role: Role, hariIni: string): Promi
         );
         return snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<PengajuanCuti, "id">) }))
+          // Owner hanya diingatkan yang sudah diperiksa Finance; pemeriksa yang belum (10 Des 2026).
+          .filter((p) => (role === "OWNER" ? !!p.diperiksaOleh : !p.diperiksaOleh))
           .sort((a, b) => a.tanggalMulai.localeCompare(b.tanggalMulai));
       }),
       aman(bolehKepegawaian(role), async () => {

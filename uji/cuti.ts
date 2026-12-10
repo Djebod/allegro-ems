@@ -1,4 +1,5 @@
-import { JATAH_TAHUNAN, adaSuratSakit, batasSuratSakit, bolehSusulSurat, jatahTahunanUntuk } from "@/lib/cuti";
+import { JATAH_TAHUNAN, adaSuratSakit, batasSuratSakit, bolehBatalDireksi, bolehSusulSurat, jatahTahunanUntuk, tahapCuti } from "@/lib/cuti";
+import { cutiDalamRentang, cutiPadaTanggal, mingguBulan, tampilDiKalender } from "@/lib/kalender-cuti";
 
 let lolos = 0, gagal = 0;
 function cek(nama: string, dapat: unknown, harap: unknown) {
@@ -37,6 +38,34 @@ cek("sudah ada lampiran tidak perlu", bolehSusulSurat({ ...sakit, lampiranUrl: "
 cek("bukan sakit tidak bisa", bolehSusulSurat({ ...sakit, jenis: "TAHUNAN" }, "2026-12-12"), false);
 cek("ditolak tidak bisa", bolehSusulSurat({ ...sakit, status: "DITOLAK" }, "2026-12-12"), false);
 cek("ditandai diterima Finance = bersurat", [adaSuratSakit({ suratDiterimaOleh: "firda" } as any), adaSuratSakit({} as any)], [true, false]);
+
+console.log("\n== Alur atasan -> Finance -> Ko Freddy (10 Des 2026) ==");
+cek("baru diajukan: menunggu atasan", tahapCuti({ status: "DIAJUKAN" } as any), "ATASAN");
+cek("sudah diketahui: menunggu Finance", tahapCuti({ status: "DIAJUKAN", diketahuiOleh: "rei" } as any), "PERIKSA");
+cek("sudah diperiksa: menunggu Ko Freddy", tahapCuti({ status: "DIAJUKAN", diketahuiOleh: "rei", diperiksaOleh: "firda" } as any), "OWNER");
+cek("ditolak selesai (ajukan ulang)", tahapCuti({ status: "DITOLAK", diketahuiOleh: "rei", diperiksaOleh: "firda" } as any), "SELESAI");
+
+const jam = 3600_000;
+const disetujui = { status: "DISETUJUI", diputuskanPada: { toMillis: () => 1_000_000_000_000 } } as any;
+cek("batal 47 jam sesudah disetujui boleh", bolehBatalDireksi(disetujui, 1_000_000_000_000 + 47 * jam), true);
+cek("batal tepat 48 jam tidak boleh", bolehBatalDireksi(disetujui, 1_000_000_000_000 + 48 * jam), false);
+cek("belum disetujui tidak bisa dibatalkan direksi", bolehBatalDireksi({ ...disetujui, status: "DIAJUKAN" }, 1_000_000_000_000), false);
+cek("disetujui sebelum jam keputusan dicatat tidak bisa", bolehBatalDireksi({ status: "DISETUJUI" } as any, 0), false);
+
+console.log("\n== Kalender cuti ==");
+const des = mingguBulan(2026, 12);
+cek("Des 2026 mulai Minggu 29 Nov", des[0][0], "2026-11-29");
+cek("Des 2026 berakhir Sabtu 2 Jan", des[des.length - 1][6], "2027-01-02");
+cek("tiap baris 7 hari", des.every((m) => m.length === 7), true);
+cek("Feb 2026 (mulai Minggu) 4 baris", mingguBulan(2026, 2).length, 4);
+const daftar = [
+  { employeeName: "Budi", tanggalMulai: "2026-12-01", tanggalSelesai: "2026-12-03", status: "DISETUJUI" },
+  { employeeName: "Ani", tanggalMulai: "2026-12-03", tanggalSelesai: "2026-12-03", status: "DIAJUKAN" },
+  { employeeName: "Cici", tanggalMulai: "2026-11-30", tanggalSelesai: "2026-11-30", status: "DITOLAK" },
+] as any[];
+cek("cuti pada 3 Des urut nama", cutiPadaTanggal(daftar, "2026-12-03").map((p) => p.employeeName), ["Ani", "Budi"]);
+cek("rentang bulan Des", cutiDalamRentang(daftar, "2026-12-01", "2026-12-31").length, 2);
+cek("ditolak tidak tampil", daftar.map(tampilDiKalender), [true, true, false]);
 
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 if (gagal > 0) process.exit(1);

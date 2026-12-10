@@ -41,6 +41,8 @@ export const MENU: GrupMenu[] = [
       // pekerja lapangan proyeknya dengan cara yang sama (10 Okt 2026).
       { label: "Absen tim", href: "/mandor", peran: SEMUA },
       { label: "Cuti dan izin", href: "/cuti", peran: BUKAN_MANDOR },
+      // Kalender cuti (10 Des 2026): pengelola melihat semua, atasan bawahannya, lainnya miliknya sendiri.
+      { label: "Kalender cuti", href: "/cuti/kalender", peran: BUKAN_MANDOR },
       // Pengakuan lembur: diajukan sendiri (mandor juga untuk anak buahnya),
       // disetujui HR/Owner. Lembur tanpa ini tidak dibayar.
       { label: "Lembur", href: "/lembur", peran: SEMUA },
@@ -259,6 +261,7 @@ export function menuAktif(pathname: string, href: string): boolean {
   if (href === "/admin/karyawan" && pathname.startsWith("/admin/karyawan/impor")) return false;
   if (href === "/admin/karyawan" && pathname.startsWith("/admin/karyawan/ajuan")) return false;
   if (href === "/cuti" && pathname.startsWith("/cuti/kelola")) return false;
+  if (href === "/cuti" && pathname.startsWith("/cuti/kalender")) return false;
   if (href === "/lembur" && pathname.startsWith("/lembur/kelola")) return false;
   if (href === "/izin-keluar" && pathname.startsWith("/izin-keluar/kelola")) return false;
   if (href === "/absensi-kantor" && pathname.startsWith("/absensi-kantor/rekap")) return false;

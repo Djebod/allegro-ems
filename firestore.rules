@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 20 — ditulis 10 Des 2026 pukul 15.15 WIB
+//  VERSI RULES: 21 — ditulis 10 Des 2026 pukul 15.32 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v21 10 Des 2026 15.32  cuti & izin: alur diketahui atasan -> diperiksa Finance (diperiksaOleh, HR/Admin cadangan, sekali) -> disetujui HANYA Owner (diputuskanPada = jam server); tahap tidak bisa diisi saat mengajukan; menolak boleh selama menunggu; Owner boleh membatalkan cuti yang sudah disetujui paling lama 48 jam sesudah disetujui; batas kewenangan cuti tidak dipakai lagi (Bang Syam)
 //   v20 10 Des 2026 15.15  cuti sakit: surat dokter boleh menyusul oleh pemiliknya sampai akhir hari tanggalSelesai + 4 (masuk kembali + 3 hari, suratSakitMasihBoleh); Finance/HR boleh menandai surat sakit diterima (suratDiterimaOleh/Pada), bukan miliknya sendiri (jawaban Firda)
 //   v19 10 Des 2026 15.03  payroll bulanan: Finance/Owner boleh mengisi `pembagianBayar` (gaji satu staf dibagi ke beberapa rekening/proyek, daftar paling banyak 10) di baris payroll selama DRAFT/REVIEW (Reinaldo)
 //   v18 10 Des 2026 15.30  [ADMIN PROYEK] rekening perusahaan (apRekeningPerusahaan): Finance/Head Admin menambah sendiri, tidak bisa dihapus (dinonaktifkan); transfer yang ditandai DIBAYAR boleh mencatat rekening sumbernya, wajib rekening aktif yang jenisnya (PPN/Non-PPN) sama, lalu beku
@@ -1543,7 +1544,11 @@ service cloud.firestore {
         // Mandor adalah pihak ketiga: tidak ada cuti dan izin (client, 10 Okt 2026).
         && posisiKaryawan(request.resource.data.employeeId) != 'MANDOR'
         && request.resource.data.status == 'DIAJUKAN'
-        && request.resource.data.saldoDipotong == false;
+        && request.resource.data.saldoDipotong == false
+        // Tahap persetujuan tidak bisa diisi sendiri saat mengajukan (v21).
+        && request.resource.data.get('diketahuiOleh', null) == null
+        && request.resource.data.get('diperiksaOleh', null) == null
+        && request.resource.data.get('diputuskanPada', null) == null;
 
       // Dua tahap seperti formulir kertas (client C3, 10 Okt 2026):
       // "Diketahui" oleh atasan langsung (HR/Admin cadangan), baru
@@ -1565,20 +1570,48 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['diketahuiOleh', 'diketahuiPada', 'updatedAt'])
           ) || (
-            // Tahap 2: keputusan. DISETUJUI wajib sudah diketahui, kecuali
-            // HR/Admin/Finance menandainya sebagai cadangan dalam tulisan yang sama.
-            // Finance (Firda) boleh memutuskan cuti/izin/sakit sejak 27 Okt 2026.
+            // Sejak v21 (Bang Syam, 10 Des 2026): diketahui atasan -> DIPERIKSA
+            // Finance (Firda; HR/Admin cadangan) -> DISETUJUI hanya oleh Owner
+            // (Ko Freddy). Batas kewenangan cuti tidak dipakai lagi.
             (urusKepegawaian() || isFinance())
             // Tidak ada yang memutuskan pengajuannya sendiri (5 Des 2026).
             && resource.data.employeeId != karyawanSaya()
+            && resource.data.status == 'DIAJUKAN'
             && (
-              request.resource.data.status != 'DISETUJUI'
-              || resource.data.get('diketahuiOleh', null) != null
-              || ((isHR() || isAdmin() || isFinance()) && request.resource.data.get('diketahuiOleh', null) != null)
+              // Menolak boleh di tahap mana pun selama menunggu.
+              request.resource.data.status == 'DITOLAK'
+              // Periksa & teruskan ke Owner, sekali. Diketahui boleh diisi
+              // sekaligus sebagai cadangan.
+              || (request.resource.data.status == 'DIAJUKAN'
+                  && (isFinance() || isHR() || isAdmin())
+                  && resource.data.get('diperiksaOleh', null) == null
+                  && request.resource.data.diperiksaOleh is string
+                  && request.resource.data.diperiksaOleh.size() > 0
+                  && (resource.data.get('diketahuiOleh', null) != null
+                      || request.resource.data.get('diketahuiOleh', null) != null)
+                  && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['diperiksaOleh', 'diperiksaPada', 'catatanPeriksa',
+                                 'diketahuiOleh', 'diketahuiPada', 'updatedAt']))
+              // Menyetujui: hanya Owner, sesudah diketahui dan diperiksa. Jam
+              // keputusan dari server, dasar batas pembatalan 48 jam.
+              || (request.resource.data.status == 'DISETUJUI'
+                  && isOwner()
+                  && resource.data.get('diketahuiOleh', null) != null
+                  && resource.data.get('diperiksaOleh', null) != null
+                  && request.resource.data.diputuskanPada == request.time)
             )
-            // Strata: di atas batas hari, hanya Owner yang menyetujui.
-            && (request.resource.data.status != 'DISETUJUI'
-                || dalamKewenangan(resource.data.jumlahHari, 'batasCutiHari'))
+          ) || (
+            // Owner/direksi membatalkan cuti yang sudah disetujui, paling lama
+            // 48 jam sesudah disetujui (v21). Saldo dikembalikan dalam batch yang sama.
+            isOwner()
+            && resource.data.employeeId != karyawanSaya()
+            && resource.data.status == 'DISETUJUI'
+            && request.resource.data.status == 'DIBATALKAN'
+            && resource.data.get('diputuskanPada', null) != null
+            && request.time < resource.data.diputuskanPada + duration.value(48, 'h')
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'catatanKeputusan', 'dibatalkanOleh', 'dibatalkanPada',
+                           'saldoDipotong', 'updatedAt'])
           ) || (
             teruskanSah()
           ) || (

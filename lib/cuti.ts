@@ -1,7 +1,7 @@
 "use client";
 
 import { keTanggal } from "@/lib/absensi";
-import { BATAS_SURAT_SAKIT_HARI } from "@/lib/constants";
+import { BATAS_BATAL_CUTI_JAM, BATAS_SURAT_SAKIT_HARI } from "@/lib/constants";
 import type { HariLibur, PengajuanCuti, SaldoCuti } from "@/types";
 
 /** Jatah cuti tahunan menurut aturan perusahaan. */
@@ -384,4 +384,46 @@ export function bolehSusulSurat(
 /** Sakit dianggap bersurat bila ada lampiran atau ditandai diterima Finance/HR. */
 export function adaSuratSakit(p: Pick<PengajuanCuti, "lampiranUrl" | "suratDiterimaOleh">): boolean {
   return Boolean(p.lampiranUrl || p.suratDiterimaOleh);
+}
+
+/**
+ * Tahap pengajuan cuti/izin (10 Des 2026): atasan menandai diketahui ->
+ * Finance (Firda) memeriksa dan meneruskan -> Owner (Ko Freddy) memutuskan.
+ */
+export type TahapCuti = "ATASAN" | "PERIKSA" | "OWNER" | "SELESAI";
+
+export function tahapCuti(p: Pick<PengajuanCuti, "status" | "diketahuiOleh" | "diperiksaOleh">): TahapCuti {
+  if (p.status !== "DIAJUKAN") return "SELESAI";
+  if (!p.diketahuiOleh) return "ATASAN";
+  if (!p.diperiksaOleh) return "PERIKSA";
+  return "OWNER";
+}
+
+export const TEKS_TAHAP_CUTI: Record<TahapCuti, string> = {
+  ATASAN: "menunggu diketahui atasan",
+  PERIKSA: "menunggu diperiksa Finance",
+  OWNER: "menunggu keputusan Ko Freddy",
+  SELESAI: "",
+};
+
+/** Waktu (ms) dari nilai Timestamp Firestore; null bila belum ada. */
+function waktuMs(x: unknown): number | null {
+  const t = (x as { toMillis?: () => number })?.toMillis?.();
+  return typeof t === "number" ? t : null;
+}
+
+/**
+ * Batas akhir (ms) Owner/direksi boleh membatalkan cuti yang sudah
+ * disetujui; null bila tidak bisa (belum disetujui, atau disetujui sebelum
+ * jam keputusan dicatat).
+ */
+export function batasBatalDireksi(p: Pick<PengajuanCuti, "status" | "diputuskanPada">): number | null {
+  if (p.status !== "DISETUJUI") return null;
+  const pada = waktuMs(p.diputuskanPada);
+  return pada === null ? null : pada + BATAS_BATAL_CUTI_JAM * 3600_000;
+}
+
+export function bolehBatalDireksi(p: Pick<PengajuanCuti, "status" | "diputuskanPada">, sekarangMs: number): boolean {
+  const batas = batasBatalDireksi(p);
+  return batas !== null && sekarangMs < batas;
 }

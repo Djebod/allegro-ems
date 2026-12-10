@@ -193,6 +193,13 @@ export const BULAN_MULAI_TANPA_PULANG_ALPA = "2026-12";
 export const BATAS_SURAT_SAKIT_HARI = 3;
 
 /**
+ * Cuti yang sudah disetujui Ko Freddy masih bisa dibatalkan Owner/direksi
+ * (mis. orangnya mendadak dibutuhkan) paling lama sekian jam sesudah
+ * disetujui (Bang Syam, 10 Des 2026). Dijaga juga di rules.
+ */
+export const BATAS_BATAL_CUTI_JAM = 48;
+
+/**
  * Uang makan lembur (cara tunjangan "per hari lembur") hanya untuk hari yang
  * lemburnya selesai LEWAT jam ini (Firda, 10 Des 2026: "lembur di atas jam 22.00").
  * Selesai tepat 22.00 belum dapat.

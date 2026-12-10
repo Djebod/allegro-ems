@@ -596,7 +596,19 @@ export interface PengajuanCuti {
    */
   diketahuiOleh?: string | null;
   diketahuiPada?: unknown;
+  /**
+   * Tahap 2 (10 Des 2026): diperiksa Finance (Firda; HR/Admin cadangan) lalu
+   * diteruskan ke Owner. Persetujuan akhir selalu Owner (Ko Freddy).
+   */
+  diperiksaOleh?: string | null;
+  diperiksaPada?: unknown;
+  catatanPeriksa?: string;
   diputuskanOleh?: string | null;
+  /** Jam server saat disetujui/ditolak; dasar batas pembatalan 48 jam. */
+  diputuskanPada?: unknown;
+  /** Dibatalkan Owner/direksi sesudah disetujui (paling lama 48 jam). */
+  dibatalkanOleh?: string | null;
+  dibatalkanPada?: unknown;
   catatanKeputusan?: string;
   /** Saldo sudah dipotong atau belum, supaya tidak terpotong dua kali. */
   saldoDipotong: boolean;

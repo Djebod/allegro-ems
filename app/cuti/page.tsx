@@ -31,6 +31,8 @@ import {
   selisihJamIzin,
   sisaSakit,
   sisaTahunan,
+  TEKS_TAHAP_CUTI,
+  tahapCuti,
 } from "@/lib/cuti";
 import { tanggalHariIni, tanggalPendek } from "@/lib/absensi";
 import type { Employee, HariLibur, PengajuanCuti, SaldoCuti, StatusPengajuan } from "@/types";
@@ -383,7 +385,7 @@ function Isi() {
                     <span className={`label-status ${warnaStatus(p.status)}`}>{p.status}</span>
                     {p.status === "DIAJUKAN" && (
                       <p className="mt-1 text-[10px] text-muted">
-                        {p.diketahuiOleh ? `diketahui ${p.diketahuiOleh}` : "menunggu diketahui atasan"}
+                        {TEKS_TAHAP_CUTI[tahapCuti(p)]}
                       </p>
                     )}
                   </td>

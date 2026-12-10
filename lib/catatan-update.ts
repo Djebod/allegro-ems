@@ -31,6 +31,23 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     judul: "Tanggal lahir dan foto NPWP di data karyawan",
     poin: [
       {
+        teks: "Persetujuan cuti dan izin kini tiga tahap: diketahui atasan, diperiksa Finance (Firda), lalu disetujui atau ditolak Ko Freddy. Status tahapnya tampil di riwayat pengajuan.",
+      },
+      {
+        teks: "Cuti yang ditolak tidak bisa dihidupkan lagi. Kalau ternyata boleh, ajukan ulang dengan alur yang sama.",
+      },
+      {
+        teks: "Menu baru Cuti dan izin → Kalender cuti: siapa yang cuti per tanggal (tampilan bulan atau daftar). Karyawan melihat cutinya sendiri dan bawahannya.",
+      },
+      {
+        teks: "Finance memeriksa lalu meneruskan pengajuan ke Ko Freddy (tombol Sudah diperiksa, teruskan). Hanya Ko Freddy yang menyetujui; batas kewenangan cuti tidak dipakai lagi.",
+        peran: PENGELOLA,
+      },
+      {
+        teks: "Ko Freddy/direksi bisa membatalkan cuti yang sudah disetujui paling lama 48 jam sesudah disetujui (tombol Batalkan di Kelola cuti). Saldo cuti kembali otomatis.",
+        peran: PENGELOLA,
+      },
+      {
         teks: "Cuti sakit: surat dokter boleh menyusul. Unggah dari riwayat pengajuan (tombol Unggah surat) paling lambat 3 hari setelah masuk kembali. Tanpa surat, hari sakit memotong gaji.",
       },
       {

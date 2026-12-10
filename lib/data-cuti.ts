@@ -269,6 +269,64 @@ export async function tandaiSuratSakitDiterima(pengajuan: PengajuanCuti, oleh: s
   });
 }
 
+/**
+ * Tahap 2 (10 Des 2026): Finance (Firda; HR/Admin cadangan) memeriksa dan
+ * meneruskan ke Ko Freddy. Bila atasan belum menandai diketahui, pemeriksa
+ * boleh menandainya sekaligus sebagai cadangan.
+ */
+export async function teruskanSetelahDiperiksa(opsi: {
+  pengajuan: PengajuanCuti;
+  oleh: string;
+  catatan: string;
+  tandaiDiketahuiJuga?: boolean;
+}) {
+  if (!opsi.pengajuan.diketahuiOleh && !opsi.tandaiDiketahuiJuga) {
+    throw new Error("Pengajuan belum ditandai diketahui atasan. Centang tandai diketahui sebagai cadangan, atau minta atasannya menandai dulu.");
+  }
+  await updateDoc(doc(dbClient(), "leaveRequests", opsi.pengajuan.id), {
+    diperiksaOleh: opsi.oleh,
+    diperiksaPada: serverTimestamp(),
+    catatanPeriksa: opsi.catatan,
+    updatedAt: serverTimestamp(),
+    ...(opsi.tandaiDiketahuiJuga && !opsi.pengajuan.diketahuiOleh
+      ? { diketahuiOleh: opsi.oleh, diketahuiPada: serverTimestamp() }
+      : {}),
+  });
+}
+
+/**
+ * Owner/direksi membatalkan cuti yang sudah disetujui, paling lama 48 jam
+ * sesudah disetujui (Bang Syam, 10 Des 2026). Saldo dikembalikan dalam batch
+ * yang sama, jadi tidak ada keadaan "batal tapi saldo masih terpotong".
+ */
+export async function batalkanOlehDireksi(pengajuan: PengajuanCuti, alasan: string, oleh: string) {
+  const db = dbClient();
+  const aturan = JENIS_CUTI[pengajuan.jenis];
+  const tahun = Number(pengajuan.tanggalMulai.slice(0, 4));
+  const batch = writeBatch(db);
+  if (pengajuan.saldoDipotong) {
+    const ref = doc(db, "leaveBalances", idSaldo(pengajuan.employeeId, tahun));
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const saldo = snap.data() as SaldoCuti;
+      if (aturan?.potongSaldo) {
+        batch.update(ref, { tahunanTerpakai: Math.max(0, saldo.tahunanTerpakai - pengajuan.jumlahHari), updatedAt: serverTimestamp() });
+      } else if (aturan?.potongSakit) {
+        batch.update(ref, { sakitTerpakai: Math.max(0, saldo.sakitTerpakai - pengajuan.jumlahHari), updatedAt: serverTimestamp() });
+      }
+    }
+  }
+  batch.update(doc(db, "leaveRequests", pengajuan.id), {
+    status: "DIBATALKAN" as StatusPengajuan,
+    catatanKeputusan: `Dibatalkan oleh ${oleh} sesudah disetujui: ${alasan}`,
+    dibatalkanOleh: oleh,
+    dibatalkanPada: serverTimestamp(),
+    saldoDipotong: false,
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+}
+
 export async function putuskanPengajuan(opsi: {
   pengajuan: PengajuanCuti;
   status: Extract<StatusPengajuan, "DISETUJUI" | "DITOLAK">;
@@ -286,6 +344,10 @@ export async function putuskanPengajuan(opsi: {
   const sudahDiketahui = !!opsi.pengajuan.diketahuiOleh || !!opsi.tandaiDiketahuiJuga;
   if (opsi.status === "DISETUJUI" && !sudahDiketahui) {
     throw new Error("Pengajuan belum ditandai diketahui oleh atasan langsung. Minta atasannya menandai dulu dari menu Cuti dan izin.");
+  }
+  // Tahap periksa Finance sebelum Owner menyetujui (10 Des 2026).
+  if (opsi.status === "DISETUJUI" && !opsi.pengajuan.diperiksaOleh) {
+    throw new Error("Pengajuan belum diperiksa Finance. Persetujuan Ko Freddy dilakukan sesudah diperiksa.");
   }
 
   let saldoDipotong = opsi.pengajuan.saldoDipotong;
@@ -318,6 +380,7 @@ export async function putuskanPengajuan(opsi: {
     status: opsi.status,
     catatanKeputusan: opsi.catatan,
     diputuskanOleh: opsi.oleh,
+    diputuskanPada: serverTimestamp(),
     saldoDipotong,
     updatedAt: serverTimestamp(),
     ...(opsi.tandaiDiketahuiJuga && !opsi.pengajuan.diketahuiOleh
