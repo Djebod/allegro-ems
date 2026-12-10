@@ -57,12 +57,11 @@ export function upahSehariStaf(gajiPokok: number, hariKerja: number): number {
  * cuti. Dinas luar tidak menggugurkan karena tetap bekerja.
  */
 export function periksaUangRajin(
-  r: Pick<BarisRekap, "terlambatKali" | "alpa" | "izin" | "sakit"> & Partial<BarisRekap>
+  r: Pick<BarisRekap, "alpa" | "izin" | "sakit"> & Partial<BarisRekap>
 ): { layak: boolean; penggugur: string[] } {
   const penggugur: string[] = [];
-  // Telat: Firda (10 Des 2026) masih memastikan apakah menggugurkan; sampai
-  // ada jawaban, aturan lama (menggugurkan) dipertahankan.
-  if (r.terlambatKali > 0) penggugur.push(`telat ${r.terlambatKali} kali`);
+  // Telat TIDAK menggugurkan: uang rajin dipengaruhi kehadiran, bukan
+  // keterlambatan (jawaban Firda, 10 Des 2026).
   if (r.alpa > 0) penggugur.push(`alpa ${r.alpa} hari`);
   if (r.izin > 0) penggugur.push(`izin ${r.izin} hari`);
   if (r.sakit > 0) penggugur.push(`sakit ${r.sakit} hari`);
@@ -166,7 +165,9 @@ export function hitungTunjangan(
   gaji: GajiBulanan | null,
   hariMasuk: number,
   /** Faktor kehadiran untuk tipe PRORATA (`faktorKehadiran`). Kosong = 1. */
-  faktor = 1
+  faktor = 1,
+  /** Pengali khusus: hari dinas luar disetujui dan hari berlembur. Kosong = 0. */
+  hari: { dinasLuar?: number; lembur?: number } = {}
 ): BarisTunjangan[] {
   return jenis
     .filter((j) => j.aktif)
@@ -179,7 +180,12 @@ export function hitungTunjangan(
         const jumlahSatuan = tarif ? faktor : 0;
         return { jenisId: j.id, nama: j.nama, satuan: "PRORATA" as const, tarif, jumlahSatuan, total: Math.round(tarif * jumlahSatuan) };
       }
-      const jumlahSatuan = tarif ? (cara === "HARI" ? hariMasuk : 1) : 0;
+      const pengali =
+        cara === "HARI" ? hariMasuk
+        : cara === "HARI_DINAS" ? Math.max(0, hari.dinasLuar || 0)
+        : cara === "HARI_LEMBUR" ? Math.max(0, hari.lembur || 0)
+        : 1;
+      const jumlahSatuan = tarif ? pengali : 0;
       return { jenisId: j.id, nama: j.nama, satuan: cara, tarif, jumlahSatuan, total: tarif * jumlahSatuan };
     });
 }
@@ -194,7 +200,7 @@ export function caraTunjangan(
   jenis: Pick<JenisTunjangan, "id" | "satuan">
 ): CaraTunjangan {
   const pilih = gaji?.caraTunjangan?.[jenis.id];
-  if (pilih === "BULAN" || pilih === "HARI" || pilih === "PRORATA") return pilih;
+  if (pilih && pilih in NAMA_CARA_TUNJANGAN) return pilih;
   if (jenis.satuan === "HARI") return tipeHitungGaji(gaji) === "PRORATA" ? "PRORATA" : "HARI";
   return "BULAN";
 }
@@ -203,7 +209,30 @@ export const NAMA_CARA_TUNJANGAN: Record<CaraTunjangan, string> = {
   BULAN: "Per bulan (penuh)",
   HARI: "Per hari masuk",
   PRORATA: "Per bulan, ikut gaji pokok",
+  HARI_DINAS: "Per hari dinas luar (disetujui)",
+  HARI_LEMBUR: "Per hari lembur (disetujui)",
 };
+
+/** Akhiran satuan di slip dan rincian: "/hari" atau "/bln". */
+export function satuanTunjangan(cara: CaraTunjangan): "hari" | "bln" {
+  return cara === "HARI" || cara === "HARI_DINAS" || cara === "HARI_LEMBUR" ? "hari" : "bln";
+}
+
+/**
+ * Jumlah hari dalam periode gaji yang tertutup izin Dinas luar yang
+ * DISETUJUI (jawaban Firda, 10 Des 2026). Dihitung dari pengajuannya, bukan
+ * dari rekap: orang yang dinas luar tetapi tetap absen tercatat "hadir" di
+ * rekap. Semua hari kalender dihitung, termasuk Minggu, karena ia tetap di luar.
+ */
+export function hariDinasLuar(
+  cuti: { employeeId: string; jenis: string; status: string; tanggalMulai: string; tanggalSelesai: string }[],
+  employeeId: string,
+  tanggalPeriode: string[]
+): number {
+  const milik = cuti.filter((c) => c.employeeId === employeeId && c.jenis === "DINAS_LUAR" && c.status === "DISETUJUI");
+  if (milik.length === 0) return 0;
+  return tanggalPeriode.filter((t) => milik.some((c) => c.tanggalMulai <= t && c.tanggalSelesai >= t)).length;
+}
 
 /** Tipe hitung sebuah catatan gaji; catatan lama tanpa tipe = HARIAN (cara lama). */
 export function tipeHitungGaji(gaji: Pick<GajiBulanan, "tipeHitung"> | null | undefined): TipeHitungGaji {
@@ -318,6 +347,10 @@ export function susunItemBulanan(opsi: {
   hariKerjaBulan?: number;
   /** Jam lembur (jenis LEMBUR) yang disetujui bulan itu. Kosong = 0. */
   jamLembur?: number;
+  /** Hari izin Dinas luar disetujui dalam periode (`hariDinasLuar`). Kosong = 0. */
+  hariDinasLuar?: number;
+  /** Hari yang punya lembur disetujui dalam periode. Kosong = 0. */
+  hariLembur?: number;
   /** Hari sakit BERSURAT di payroll bulan-bulan sebelumnya tahun yang sama (untuk jatah 6 hari). Kosong = 0. */
   sakitSebelumnya?: number;
   /** Karyawan yang tidak dihitung lembur (employees.tanpaLembur): lembur dikunci nol. */
@@ -329,8 +362,13 @@ export function susunItemBulanan(opsi: {
   const lama = opsi.lama || {};
   const hariKerjaSebulan = opsi.hariKerjaBulan ?? r.hariKerja;
   const sakitSebelumnya = Math.max(0, opsi.sakitSebelumnya || 0);
+  const hariDinas = Math.max(0, opsi.hariDinasLuar || 0);
+  const hariBerlembur = opsi.tanpaLembur ? 0 : Math.max(0, opsi.hariLembur || 0);
   const tidakDibayar = hariTidakDibayar(r, sakitSebelumnya);
-  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(tidakDibayar, hariKerjaSebulan));
+  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(tidakDibayar, hariKerjaSebulan), {
+    dinasLuar: hariDinas,
+    lembur: hariBerlembur,
+  });
   const upahSehari = upahSehariStaf(opsi.gaji?.gajiPokok || 0, hariKerjaSebulan);
   // Tarif yang sudah disepakati per orang mengalahkan rumus (jawaban Firda, 10 Des 2026).
   const tarifTetap = Math.max(0, Math.round(opsi.gaji?.tarifLemburTetap || 0));
@@ -388,6 +426,8 @@ export function susunItemBulanan(opsi: {
     sakitDipotong: sakitDipotong(r.sakit, sakitSebelumnya, r.sakitTanpaSurat),
     sakitTanpaSurat: Math.min(r.sakit, Math.max(0, r.sakitTanpaSurat || 0)),
     sakitBersurat: r.sakit - Math.min(r.sakit, Math.max(0, r.sakitTanpaSurat || 0)),
+    hariDinasLuar: hariDinas,
+    hariLembur: hariBerlembur,
     layakUangRajin: uangRajin.layak,
     penggugurUangRajin: uangRajin.penggugur,
 

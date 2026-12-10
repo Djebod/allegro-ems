@@ -656,7 +656,7 @@ function Isi({ bulan }: { bulan: string }) {
                   <div key={t.jenisId} className="flex justify-between gap-2 py-0.5">
                     <span className="text-muted">
                       {t.nama}
-                      {t.tarif ? ` · ${teksJumlahSatuan(t.jumlahSatuan)} ${t.satuan === "HARI" ? "hari" : t.satuan === "PRORATA" ? "(ikut gaji pokok)" : "bln"} × ${bolehGaji && tampilGaji ? r(t.tarif) : "•••"}` : ""}
+                      {t.tarif ? ` · ${teksJumlahSatuan(t.jumlahSatuan)} ${{ HARI: "hari masuk", PRORATA: "(ikut gaji pokok)", BULAN: "bln", HARI_DINAS: "hari dinas luar", HARI_LEMBUR: "hari lembur" }[t.satuan]} × ${bolehGaji && tampilGaji ? r(t.tarif) : "•••"}` : ""}
                     </span>
                     <span className="tracking-wider text-ink">{t.total ? (bolehGaji && tampilGaji ? r(t.total) : SAMARAN_GAJI) : "-"}</span>
                   </div>
@@ -693,7 +693,7 @@ function Isi({ bulan }: { bulan: string }) {
                 bantuan={[
                   adalahOwner ? "" : "Hanya Owner yang bisa mengisi",
                   ubah.layakUangRajin === true
-                    ? "Layak: tidak ada telat, alpa, izin, maupun sakit bulan ini (cuti tidak menggugurkan)"
+                    ? "Layak: tidak ada alpa, izin, maupun sakit bulan ini (cuti dan telat tidak menggugurkan)"
                     : ubah.layakUangRajin === false
                       ? `Tidak layak: ${(ubah.penggugurUangRajin || []).join(", ")}`
                       : "",

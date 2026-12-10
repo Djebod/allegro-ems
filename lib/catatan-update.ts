@@ -47,7 +47,11 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: GAJI_STAF,
       },
       {
-        teks: "Payroll bulanan: cuti tidak lagi menggugurkan tanda layak uang kerajinan. Alpa, izin, dan sakit tetap menggugurkan.",
+        teks: "Payroll bulanan → Gaji pokok → Ubah: ada dua cara hitung tunjangan baru. Per hari dinas luar = angka per hari dikali jumlah hari izin Dinas luar yang sudah disetujui (untuk uang luar kota). Per hari lembur = angka per hari dikali jumlah hari yang lemburnya disetujui (untuk uang makan lembur).",
+        peran: GAJI_STAF,
+      },
+      {
+        teks: "Payroll bulanan: cuti dan telat tidak lagi menggugurkan tanda layak uang kerajinan, karena uang kerajinan dilihat dari kehadiran. Alpa, izin, dan sakit tetap menggugurkan.",
         peran: GAJI_STAF,
       },
       {

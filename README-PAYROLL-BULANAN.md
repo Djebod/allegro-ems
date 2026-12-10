@@ -177,3 +177,12 @@ daftar jenis semua tunjangan sudah disetel "per bulan". Jadi pilihannya dipindah
 `lib/payroll-bulanan.ts`). Bawaan bila belum dipilih: satuan jenisnya; catatan lama ber-`tipeHitung: PRORATA`
 tetap terbaca prorata untuk jenis per hari. Catatan gaji baru tidak lagi menulis `tipeHitung`.
 `HARI` selalu berarti x hari masuk kerja (hadir + dinas luar) - belum ada hitungan "hari luar kota".
+
+**Jawaban Firda berikutnya (10 Des 2026), semua DIBANGUN:**
+- Uang luar kota = per hari x hari izin **Dinas luar yang disetujui** di aplikasi -> cara `HARI_DINAS`
+  (`hariDinasLuar()`, dihitung dari `leaveRequests` jenis `DINAS_LUAR`, semua hari kalender dalam periode).
+- Uang makan lembur = per hari yang lemburnya disetujui; hanya Ichsan -> cara `HARI_LEMBUR`
+  (jumlah tanggal di `petaLemburDisetujui`), dipilih per orang.
+- Uang rajin di daftar Tunjangan dikosongkan dulu oleh Firda sampai uang rajin otomatis dibuat.
+- Uang kerajinan dipengaruhi **kehadiran, bukan keterlambatan** -> telat tidak lagi menggugurkan
+  (`periksaUangRajin`: hanya alpa, izin, sakit).

@@ -815,8 +815,12 @@ export type TipeHitungGaji = "HARIAN" | "PRORATA";
  *  - BULAN   : nominal per bulan, dibayar penuh
  *  - HARI    : nominal per hari x hari masuk kerja (hadir + dinas luar)
  *  - PRORATA : nominal per bulan x faktor kehadiran (ikut gaji pokok)
+ *  - HARI_DINAS  : nominal per hari x hari izin Dinas luar yang DISETUJUI
+ *                  (uang luar kota; jawaban Firda 10 Des 2026)
+ *  - HARI_LEMBUR : nominal per hari x hari yang punya lembur disetujui
+ *                  (uang makan lembur)
  */
-export type CaraTunjangan = "BULAN" | "HARI" | "PRORATA";
+export type CaraTunjangan = "BULAN" | "HARI" | "PRORATA" | "HARI_DINAS" | "HARI_LEMBUR";
 
 export interface JenisTunjangan {
   id: string;
@@ -834,7 +838,7 @@ export interface BarisTunjangan {
   jenisId: string;
   nama: string;
   /** PRORATA: tarif bulanan x faktor kehadiran; `jumlahSatuan` berisi faktornya (mis. 0.88). */
-  satuan: SatuanTunjangan | "PRORATA";
+  satuan: CaraTunjangan;
   tarif: number;
   jumlahSatuan: number;
   total: number;
@@ -954,6 +958,10 @@ export interface ItemPayrollBulanan {
   sakitTanpaSurat?: number;
   /** Hari sakit bulan ini dengan surat (memakai jatah 6 hari setahun). */
   sakitBersurat?: number;
+  /** Hari izin Dinas luar yang disetujui dalam periode (pengali uang luar kota). */
+  hariDinasLuar?: number;
+  /** Hari yang punya lembur disetujui dalam periode (pengali uang makan lembur). */
+  hariLembur?: number;
   /**
    * Uang rajin tetap diisi Owner (client A3, 10 Okt 2026); sistem hanya
    * menandai layak atau tidak: gugur bila ada telat, alpa, izin, sakit,

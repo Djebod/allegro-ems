@@ -17,11 +17,13 @@ import { dbClient } from "@/lib/firebase";
 import { keTanggal, tanggalHariIni } from "@/lib/absensi";
 import { bonBerjalan, catatPembayaranBon } from "@/lib/data";
 import { ambilBahanRekap } from "@/lib/data-rekap";
-import { periodeGaji } from "@/lib/periode-gaji";
+import { periodeGaji, tanggalPeriodeGaji } from "@/lib/periode-gaji";
 import { barisTanpaAbsen, hitungRekap } from "@/lib/rekap-kantor";
 import {
   KOLOM_MANUAL,
+  NAMA_CARA_TUNJANGAN,
   gajiUntukBulan,
+  hariDinasLuar,
   hariKerjaBulan,
   hitungAngka,
   jumlahkanBulanan,
@@ -30,7 +32,7 @@ import {
   type IsianManual,
   type ItemBaru,
 } from "@/lib/payroll-bulanan";
-import { totalJamLemburDisetujui } from "@/lib/lembur";
+import { petaLemburDisetujui, totalJamLemburDisetujui } from "@/lib/lembur";
 import { keSlip } from "@/lib/slip-gaji";
 import { susunLampiranSlip } from "@/lib/slip-harian";
 import type {
@@ -178,7 +180,7 @@ export async function pasangGajiBaru(opsi: {
     // jadi `tipeHitung` lama tidak dipakai lagi pada catatan baru.
     caraTunjangan: Object.fromEntries(
       Object.entries(opsi.caraTunjangan || {}).filter(
-        ([k, v]) => tunjangan[k] > 0 && (v === "BULAN" || v === "HARI" || v === "PRORATA")
+        ([k, v]) => tunjangan[k] > 0 && v in NAMA_CARA_TUNJANGAN
       )
     ),
     tarifLemburTetap: Math.max(0, Math.round(Number(opsi.tarifLemburTetap) || 0)),
@@ -276,6 +278,7 @@ async function susunSemua(bulan: string, lama: Map<string, IsianLama> = new Map(
     .filter((e) => e.tidakWajibAbsen && e.status === "ACTIVE" && gajiUntukBulan(gaji, e.id, bulan))
     .map(barisTanpaAbsen);
 
+  const tanggalPeriode = tanggalPeriodeGaji(bulan);
   // Pembagi upah sehari: hari kerja sebulan penuh, sama untuk semua orang.
   const hariKerjaSebulan = hariKerjaBulan(bulan, bahan.libur);
 
@@ -295,6 +298,8 @@ async function susunSemua(bulan: string, lama: Map<string, IsianLama> = new Map(
       // `masukLibur` berisi semua overtimeRequests bulan itu; yang jenis
       // LEMBUR dan DISETUJUI disaring di totalJamLemburDisetujui.
       jamLembur: totalJamLemburDisetujui(bahan.masukLibur, r.employeeId),
+      hariLembur: petaLemburDisetujui(bahan.masukLibur, r.employeeId).size,
+      hariDinasLuar: hariDinasLuar(bahan.cuti, r.employeeId, tanggalPeriode),
       tanpaLembur: !!karyawan?.tanpaLembur,
       sakitSebelumnya: sakitSebelumnya.get(r.employeeId) || 0,
       lama: lama.get(r.employeeId),
