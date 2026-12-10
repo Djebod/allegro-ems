@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 15 — ditulis 10 Des 2026 pukul 02.58 WIB
+//  VERSI RULES: 16 — ditulis 10 Des 2026 pukul 11.52 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v16 10 Des 2026 11.52  payroll bulanan: Finance/Owner boleh mengisi `izinSetengahHari` (jumlah izin setengah hari yang dipotong, bilangan >= 0) di baris payroll selama DRAFT/REVIEW (jawaban Firda: potong 1/2 hari dan menggugurkan uang rajin; angkanya dipakai saat Hitung ulang)
 //   v15 10 Des 2026 02.58  [ADMIN PROYEK] PB sebagian (jawaban Reinaldo): status SEBAGIAN — Planner menerbitkan barang yang sudah disetujui lebih dulu (kode strip -1, -2 di `terbitan`, tidak bisa berkurang), barang bisa ditolak satu per satu, Purchasing boleh membuat PO dari PB SEBAGIAN (PB tetap SEBAGIAN sampai semua barang diputuskan)
 //   v14 10 Des 2026 02.31  [ADMIN PROYEK] pengadaan hasil rapat Des 2026: PIC/Mandor hanya membaca PB miliknya sendiri; permintaan foto barang PB (Purchasing meminta, Planner melampirkan, daftar tidak bisa berkurang); PO tanpa nilai hanya untuk toko kontra bon (skemaBayar KONTRA); nota wajib bernilai; harga PO direvisi sesuai nota lewat status MENUNGGU_REVISI — diusulkan Purchasing, diputuskan Head Admin/Direksi (sementara tanpa batas nominal Direksi)
 //   v13 8 Des 2026 17.30  [ADMIN PROYEK] section RAB: beberapa RAB per proyek (bagianId), upload Excel pengganti per section (IMPOR_ULANG) & section baru lahir MENUNGGU + alasan, disetujui Direksi/Head Admin yang bukan pengunggahnya; Planner boleh upload RAB (menulis angka hanya untuk ajuannya sendiri, tetap tidak bisa membaca apRabHarga); apRabBagian (judul, ditagih/tidak + ajuan & keputusan oleh orang lain) & apRabBagianLog (tambah-saja); versi RAB hanya bisa dihidupkan lewat persetujuan
@@ -1302,7 +1303,12 @@ service cloud.firestore {
              'bonus', 'lembur', 'lemburKet', 'potonganAlpa', 'uangKerajinan', 'tambahanLain',
              'tambahanLainKet', 'potonganLain', 'potonganLainKet', 'potonganBon',
              'potonganBpjs', 'potonganBpjsKesehatan', 'potonganBpjsKetenagakerjaan',
-             'rekeningPembayar', 'catatan', 'kotor', 'totalPotongan', 'bersih', 'updatedAt'])
+             'rekeningPembayar', 'catatan', 'kotor', 'totalPotongan', 'bersih', 'updatedAt',
+             'izinSetengahHari'])
+        // Izin setengah hari yang dipotong (v16): hanya jumlah kejadian.
+        && (request.resource.data.get('izinSetengahHari', 0) is number
+            && request.resource.data.get('izinSetengahHari', 0) >= 0
+            && request.resource.data.get('izinSetengahHari', 0) <= 31)
         && (request.resource.data.uangKerajinan == resource.data.uangKerajinan || isOwner())
         && request.resource.data.potonganBon <= resource.data.sisaBon
         // BPJS dipisah (10 Okt 2026): totalnya harus jumlah keduanya.

@@ -131,6 +131,7 @@ export const KOLOM_MANUAL = [
   "potonganBpjsKetenagakerjaan",
   "rekeningPembayar",
   "catatan",
+  "izinSetengahHari",
 ] as const;
 
 /**
@@ -331,6 +332,7 @@ export function hitungAngka<T extends ItemBaru>(item: T): T {
   const tambahanLain = bulat(item.tambahanLain);
   const potonganAlpa = bulat(item.potonganAlpa);
   const potonganLain = bulat(item.potonganLain);
+  const izinSetengahHari = bulat(item.izinSetengahHari);
   // BPJS dipisah (client A6, 10 Okt 2026): totalnya selalu jumlah keduanya.
   // Baris lama yang belum punya pemisahan memakai totalnya apa adanya,
   // dibaca sebagai Ketenagakerjaan.
@@ -355,6 +357,7 @@ export function hitungAngka<T extends ItemBaru>(item: T): T {
     tambahanLain,
     potonganAlpa,
     potonganLain,
+    izinSetengahHari,
     potonganBpjs,
     potonganBpjsKesehatan,
     potonganBpjsKetenagakerjaan,
@@ -403,8 +406,14 @@ export function susunItemBulanan(opsi: {
   const hariDinas = Math.max(0, opsi.hariDinasLuar || 0);
   const hariBerlembur = opsi.tanpaLembur ? 0 : Math.max(0, opsi.hariLembur || 0);
   const masukLibur = Math.max(0, r.masukLiburDisetujui || 0);
+  // Izin setengah hari yang diputuskan dipotong (diisi Finance): 1/2 hari per kejadian.
+  const izinSetengah = Math.max(0, Math.round(Number(lama.izinSetengahHari) || 0));
   const uangRajin = periksaUangRajin(r);
-  const tidakDibayar = hariTidakDibayar(r, sakitSebelumnya);
+  if (izinSetengah > 0) {
+    uangRajin.layak = false;
+    uangRajin.penggugur.push(`izin setengah hari ${izinSetengah} kali`);
+  }
+  const tidakDibayar = hariTidakDibayar(r, sakitSebelumnya) + izinSetengah * 0.5;
   const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(tidakDibayar, hariKerjaSebulan), {
     dinasLuar: hariDinas,
     lembur: hariBerlembur,
@@ -501,6 +510,8 @@ export function susunItemBulanan(opsi: {
     hariDinasLuar: hariDinas,
     hariLembur: hariBerlembur,
     hariMasukLibur: masukLibur,
+    izinSetengahHari: izinSetengah,
+    izinSetengahDihitung: izinSetengah,
     ...(hasilPengali ? { pengaliGaji: hasilPengali.pengali, pengaliSebelumBatas: hasilPengali.sebelumBatas } : {}),
     layakUangRajin: uangRajin.layak,
     penggugurUangRajin: uangRajin.penggugur,
@@ -542,6 +553,9 @@ export function peringatanItem(i: ItemBaru): string[] {
   }
   if (i.uangKerajinan > 0 && i.layakUangRajin === false) {
     p.push(`Uang kerajinan diisi padahal ${(i.penggugurUangRajin || []).join(", ")}`);
+  }
+  if ((i.izinSetengahHari || 0) !== (i.izinSetengahDihitung || 0)) {
+    p.push("Izin setengah hari diubah: tekan Hitung ulang supaya potongan dan uang rajin menyesuaikan");
   }
   if (i.bersih < 0) p.push("Potongan melebihi gaji");
   if (i.capaiSp) p.push("Skor telat mencapai SP 1");

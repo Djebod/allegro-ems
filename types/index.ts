@@ -976,6 +976,14 @@ export interface ItemPayrollBulanan {
   hariDinasLuar?: number;
   /** Hari yang punya lembur disetujui dalam periode (pengali uang makan lembur). */
   hariLembur?: number;
+  /**
+   * Jumlah izin setengah hari yang DIPOTONG bulan ini, diisi Finance (Firda,
+   * 10 Des 2026): tiap kejadian memotong 1/2 hari dan menggugurkan uang
+   * rajin. Baru memengaruhi angka setelah Hitung ulang.
+   */
+  izinSetengahHari?: number;
+  /** Jumlah izin setengah hari yang sudah masuk hitungan terakhir. Beda dari `izinSetengahHari` = perlu Hitung ulang. */
+  izinSetengahDihitung?: number;
   /** Hari masuk Minggu/libur yang disetujui dalam periode. */
   hariMasukLibur?: number;
   /** Pengali gaji pokok orang yang memakai rumus pengali (sesudah batas). Kosong = tidak memakai. */

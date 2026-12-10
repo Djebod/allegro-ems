@@ -278,5 +278,15 @@ cek("uang Minggu x hari masuk Minggu; uang rajin masuk bila layak", (itX.tunjang
 const itX2 = susunItemBulanan({ ...dasarOto, rekap: { ...rekapM, izin: 1, masukLiburDisetujui: 0 }, gaji: gajiX, jenisTunjangan: jenisX });
 cek("ada izin -> uang rajin nol; tanpa Minggu -> nol", (itX2.tunjangan || []).map((x) => x.total), [0, 0]);
 
+console.log("\n== Izin setengah hari yang dipotong (Firda, 10 Des 2026) ==");
+const rekapBersih = { ...rekap, alpa: 0, izin: 0, sakit: 0 };
+const itS = susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX, jenisTunjangan: jenisX, lama: { izinSetengahHari: 3 } });
+cek("3 kali = 1,5 hari dipotong", [itS.hariTidakDibayar, itS.potonganAlpa, itS.izinSetengahHari, itS.izinSetengahDihitung], [1.5, Math.round(1.5 * 168_000), 3, 3]);
+cek("menggugurkan uang rajin", [itS.layakUangRajin, itS.penggugurUangRajin, (itS.tunjangan || [])[1].total], [false, ["izin setengah hari 3 kali"], 0]);
+cek("tanpa isian: tidak ada potongan dan tetap layak", [susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX, jenisTunjangan: jenisX }).potonganAlpa, susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX, jenisTunjangan: jenisX }).layakUangRajin], [0, true]);
+cek("diubah tetapi belum dihitung ulang -> diperingatkan", peringatanItem({ ...itS, izinSetengahHari: 1 }).some((x) => x.includes("Hitung ulang")), true);
+cek("sudah dihitung -> tidak diperingatkan", peringatanItem(itS).some((x) => x.includes("Hitung ulang")), false);
+cek("hitungAngka merapikan isian", hitungAngka({ ...itS, izinSetengahHari: undefined }).izinSetengahHari, 0);
+
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

@@ -47,6 +47,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: GAJI_STAF,
       },
       {
+        teks: "Payroll bulanan → Isi: ada isian 'Izin setengah hari yang dipotong (kali)'. Isi hanya izin setengah hari yang diputuskan dipotong; tiap kejadian memotong setengah hari gaji dan menggugurkan uang rajin. Setelah disimpan, tekan Hitung ulang supaya angkanya menyesuaikan. Yang dianggap masuk tidak perlu diisi.",
+        peran: GAJI_STAF,
+      },
+      {
         teks: "Payroll bulanan → Gaji pokok → Ubah: untuk orang tertentu bisa dicentang 'Gaji pokok memakai pengali'. Pengalinya = total masuk kerja ÷ hari kerja sebulan + (jam lembur ÷ 8) ÷ 26, jadi masuk hari Minggu atau libur menambah gaji. Bisa dipilih lemburnya ikut masuk pengali atau tetap dibayar per jam, dan bisa diberi batas (misalnya 1,3; kelebihannya hangus, atau 1 bila gajinya tetap). Tambahannya tampil di slip sebagai baris sendiri.",
         peran: GAJI_STAF,
       },

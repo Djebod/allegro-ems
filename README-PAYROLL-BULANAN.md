@@ -205,3 +205,7 @@ tetap terbaca prorata untuk jenis per hari. Catatan gaji baru tidak lagi menulis
 7. Izin setengah hari: potong 1/2 hari dan menggugurkan uang rajin. BELUM dibangun - perlu kolom baru di
    baris payroll yang boleh diubah Finance, berarti rules ikut berubah. Sementara: koreksi manual potongan.
 8. Hari dinas luar untuk uang luar kota: hari Minggu ikut dihitung (sudah begitu).
+
+**Izin setengah hari - DIBANGUN (10 Des 2026, rules v16):** kolom manual `izinSetengahHari` di baris payroll
+(formulir Isi, Finance/Owner). Dipakai saat Hitung ulang: `hariTidakDibayar` + 0,5 per kejadian dan uang rajin
+gugur. `izinSetengahDihitung` = angka yang sudah masuk hitungan; kalau beda, `peringatanItem` meminta Hitung ulang.
