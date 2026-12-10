@@ -5,6 +5,7 @@ import { teksPeriodeGaji, teksRentangTanggal } from "@/lib/periode-gaji";
 import { ambilLogo, keDataUrl, rgb } from "@/lib/ekspor-rekap";
 import { namaBulan } from "@/lib/rekap-kantor";
 import { terbilang } from "@/lib/terbilang";
+import { teksJumlahSatuan } from "@/lib/payroll-bulanan";
 import type { LampiranSlip, RentangTanggal } from "@/lib/slip-harian";
 import type { Employee, ItemPayrollBulanan, SlipGaji } from "@/types";
 
@@ -323,7 +324,7 @@ function halamanGaji(doc: JsPDF, s: DataSlip, logoUrl: string | null, autoTable:
       ].map(([nama, satuan]) => ({ jenisId: nama, nama, satuan: satuan as "BULAN" | "HARI", tarif: 0, jumlahSatuan: 0, total: 0 }));
   tunjangan.forEach((t) => {
     const sat = t.satuan === "HARI" ? "/hari" : "/bln";
-    if (t.total) barisGaji(t.nama.slice(0, 30), String(t.jumlahSatuan), ribu(t.tarif), sat, ribu(t.total), false, false);
+    if (t.total) barisGaji(t.nama.slice(0, 30), teksJumlahSatuan(t.jumlahSatuan), ribu(t.tarif), sat, ribu(t.total), false, false);
     else tanpa(t.nama.slice(0, 30), sat);
   });
   barisGaji("Bonus Bulanan", "", "", "", ribu(s.bonus || 0), false, false);

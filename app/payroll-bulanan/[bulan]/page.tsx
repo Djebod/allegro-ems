@@ -20,6 +20,7 @@ import {
   peringatanItem,
   warnaStatus,
   type IsianManual,
+  teksJumlahSatuan,
 } from "@/lib/payroll-bulanan";
 import TombolLihatGaji from "@/components/TombolLihatGaji";
 import {
@@ -655,7 +656,7 @@ function Isi({ bulan }: { bulan: string }) {
                   <div key={t.jenisId} className="flex justify-between gap-2 py-0.5">
                     <span className="text-muted">
                       {t.nama}
-                      {t.tarif ? ` · ${t.jumlahSatuan} ${t.satuan === "HARI" ? "hari" : "bln"} × ${bolehGaji && tampilGaji ? r(t.tarif) : "•••"}` : ""}
+                      {t.tarif ? ` · ${teksJumlahSatuan(t.jumlahSatuan)} ${t.satuan === "HARI" ? "hari" : t.satuan === "PRORATA" ? "(ikut gaji pokok)" : "bln"} × ${bolehGaji && tampilGaji ? r(t.tarif) : "•••"}` : ""}
                     </span>
                     <span className="tracking-wider text-ink">{t.total ? (bolehGaji && tampilGaji ? r(t.total) : SAMARAN_GAJI) : "-"}</span>
                   </div>

@@ -38,6 +38,7 @@ import type {
   GajiBulanan,
   JenisTunjangan,
   SatuanTunjangan,
+  TipeHitungGaji,
   ItemPayrollBulanan,
   LoanRepayment,
   PayrollBulanan,
@@ -136,6 +137,8 @@ export async function pasangGajiBaru(opsi: {
   gajiPokok: number;
   /** Nominal per jenis tunjangan. Yang nol tidak disimpan. */
   tunjangan?: Record<string, number>;
+  /** Cara menghitung uang makan & transport orang ini. Kosong = HARIAN. */
+  tipeHitung?: TipeHitungGaji;
   berlakuMulai: string;
   catatan: string;
   semua: GajiBulanan[];
@@ -169,6 +172,7 @@ export async function pasangGajiBaru(opsi: {
     employeeId: opsi.employeeId,
     gajiPokok: gaji,
     tunjangan,
+    tipeHitung: opsi.tipeHitung === "PRORATA" ? "PRORATA" : "HARIAN",
     berlakuMulai: opsi.berlakuMulai,
     berlakuSampai: null,
     catatan: opsi.catatan.trim(),

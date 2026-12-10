@@ -1,7 +1,7 @@
 import { tanggalPembagiUpah } from "@/lib/periode-gaji";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import { hariLibur, tarifLemburPerJam } from "@/lib/lembur";
-import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, JenisTunjangan, StatusPayroll } from "@/types";
+import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, JenisTunjangan, StatusPayroll, TipeHitungGaji } from "@/types";
 
 /**
  * PAYROLL BULANAN STAF KANTOR - perhitungan murni.
@@ -129,16 +129,55 @@ export type ItemBaru = Omit<ItemPayrollBulanan, "id" | "payrollId" | "createdAt"
 export function hitungTunjangan(
   jenis: JenisTunjangan[],
   gaji: GajiBulanan | null,
-  hariMasuk: number
+  hariMasuk: number,
+  /** Faktor kehadiran untuk tipe PRORATA (`faktorKehadiran`). Kosong = 1. */
+  faktor = 1
 ): BarisTunjangan[] {
+  const prorata = tipeHitungGaji(gaji) === "PRORATA";
   return jenis
     .filter((j) => j.aktif)
     .sort((a, b) => a.urutan - b.urutan || a.nama.localeCompare(b.nama))
     .map((j) => {
       const tarif = Math.max(0, Math.round(gaji?.tunjangan?.[j.id] || 0));
+      // Tipe PRORATA: tunjangan kehadiran diisi sebagai angka BULANAN dan
+      // dikali faktor yang sama dengan gaji pokok, bukan dikali hari masuk.
+      if (prorata && j.satuan === "HARI") {
+        const jumlahSatuan = tarif ? faktor : 0;
+        return { jenisId: j.id, nama: j.nama, satuan: "PRORATA" as const, tarif, jumlahSatuan, total: Math.round(tarif * jumlahSatuan) };
+      }
       const jumlahSatuan = tarif ? (j.satuan === "HARI" ? hariMasuk : 1) : 0;
       return { jenisId: j.id, nama: j.nama, satuan: j.satuan, tarif, jumlahSatuan, total: tarif * jumlahSatuan };
     });
+}
+
+/** Tipe hitung sebuah catatan gaji; catatan lama tanpa tipe = HARIAN (cara lama). */
+export function tipeHitungGaji(gaji: Pick<GajiBulanan, "tipeHitung"> | null | undefined): TipeHitungGaji {
+  return gaji?.tipeHitung === "PRORATA" ? "PRORATA" : "HARIAN";
+}
+
+export const NAMA_TIPE_HITUNG: Record<TipeHitungGaji, string> = {
+  HARIAN: "Harian: uang makan & transport dikali hari masuk",
+  PRORATA: "Prorata: uang makan & transport ikut gaji pokok",
+};
+
+/**
+ * Bagian gaji pokok yang tetap dibayar setelah potongan alpa:
+ * (hari kerja sebulan - hari alpa) / hari kerja sebulan, dibulatkan 4 angka
+ * supaya yang tercetak di slip sama dengan yang dikalikan. Sengaja memakai
+ * alpa saja - sama dengan satu-satunya hal yang memotong gaji pokok - jadi
+ * cuti, sakit, dan izin tidak mengurangi. KEPUTUSAN CLAUDE (10 Des 2026),
+ * belum dikonfirmasi Finance; kalau ternyata cuti/sakit/izin ikut
+ * mengurangi, ubahnya di sini saja.
+ */
+export function faktorKehadiran(alpa: number, hariKerjaSebulan: number): number {
+  if (!(hariKerjaSebulan > 0)) return 1;
+  const f = (hariKerjaSebulan - Math.max(0, alpa || 0)) / hariKerjaSebulan;
+  return Math.round(Math.min(1, Math.max(0, f)) * 10000) / 10000;
+}
+
+/** "0,88" untuk faktor prorata; bilangan bulat apa adanya. */
+export function teksJumlahSatuan(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ",");
 }
 
 const bulat = (n: unknown) => {
@@ -238,9 +277,8 @@ export function susunItemBulanan(opsi: {
 }): ItemBaru {
   const r = opsi.rekap;
   const lama = opsi.lama || {};
-  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas);
-
   const hariKerjaSebulan = opsi.hariKerjaBulan ?? r.hariKerja;
+  const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(r.alpa, hariKerjaSebulan));
   const upahSehari = upahSehariStaf(opsi.gaji?.gajiPokok || 0, hariKerjaSebulan);
   const tarifLembur = tarifLemburPerJam(upahSehari);
   const lemburJam = opsi.tanpaLembur ? 0 : Math.max(0, opsi.jamLembur || 0);

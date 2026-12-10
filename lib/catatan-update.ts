@@ -27,6 +27,28 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-10",
+    judul: "Tanggal lahir dan foto NPWP di data karyawan",
+    poin: [
+      {
+        teks: "Data karyawan: ada isian Tanggal lahir saat menambah karyawan dan di Ubah data. Di halaman detail tampil tanggal lahir beserta umurnya.",
+        peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
+      },
+      {
+        teks: "Detail karyawan: di samping Foto KTP kini ada Foto NPWP. Sama seperti KTP, fotonya disimpan terpisah dan hanya bisa dibuka pengelola.",
+        peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
+      },
+      {
+        teks: "Payroll bulanan → Gaji pokok → Ubah: tiap orang kini punya pilihan Tipe hitung uang makan & transport. Harian = angka per hari dikali hari masuk (cara selama ini). Prorata = angka per bulan yang ikut gaji pokok: penuh bila tidak ada alpa, berkurang sebanding bila ada alpa. Yang belum diatur tetap dihitung Harian seperti biasa.",
+        peran: GAJI_STAF,
+      },
+      {
+        teks: "Kalau tipe hitung seseorang diganti, isi ulang angka uang makan dan transportnya (per hari atau per bulan), lalu tekan Hitung ulang di payroll bulan itu. Slip gaji menampilkan pengalinya, misalnya 0,88.",
+        peran: GAJI_STAF,
+      },
+    ],
+  },
+  {
     tanggal: "2026-12-05",
     judul: "Finance menyetujui lembur, dan batas kewenangan persetujuan",
     poin: [

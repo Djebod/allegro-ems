@@ -40,6 +40,7 @@ const kosong = {
   phone: "",
   address: "",
   joinDate: "",
+  tanggalLahir: "",
   jenisKelamin: "L" as JenisKelamin,
   statusPtkp: "TK/0",
   npwp: "",
@@ -128,6 +129,7 @@ function Isi() {
         phone: form.phone.trim(),
         address: form.address.trim(),
         joinDate: form.joinDate,
+        tanggalLahir: form.tanggalLahir,
         jenisKelamin: form.jenisKelamin,
         statusPtkp: form.statusPtkp,
         npwp: form.npwp.trim(),
@@ -387,6 +389,14 @@ function Isi() {
                 className="input-dasar"
                 value={form.joinDate}
                 onChange={(e) => isi("joinDate", e.target.value)}
+              />
+            </Field>
+            <Field label="Tanggal lahir">
+              <input
+                type="date"
+                className="input-dasar"
+                value={form.tanggalLahir}
+                onChange={(e) => isi("tanggalLahir", e.target.value)}
               />
             </Field>
             <Field label="Jenis kelamin">

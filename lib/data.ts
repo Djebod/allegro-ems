@@ -334,13 +334,25 @@ export async function ambilFotoProfil(employeeId: string): Promise<string | null
   return snap.exists() ? ((snap.data() as Employee).profilePhotoUrl ?? null) : null;
 }
 
+// merge: foto KTP dan foto NPWP ada di dokumen yang sama; tanpa merge,
+// mengunggah yang satu menghapus yang lain.
 export async function simpanKtp(employeeId: string, url: string, publicId: string) {
   await setDoc(doc(dbClient(), "employeePrivate", employeeId), {
     employeeId,
     ktpPhotoUrl: url,
     ktpPublicId: publicId,
     updatedAt: serverTimestamp(),
-  });
+  }, { merge: true });
+}
+
+/** Foto kartu NPWP: tempat dan hak bacanya sama dengan foto KTP. */
+export async function simpanFotoNpwp(employeeId: string, url: string, publicId: string) {
+  await setDoc(doc(dbClient(), "employeePrivate", employeeId), {
+    employeeId,
+    npwpPhotoUrl: url,
+    npwpPublicId: publicId,
+    updatedAt: serverTimestamp(),
+  }, { merge: true });
 }
 
 /* ---------------- Daftar bantu ---------------- */

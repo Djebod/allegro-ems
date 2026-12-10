@@ -1,4 +1,4 @@
-import { gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
+import { faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import type { EmployeeLoan, GajiBulanan } from "@/types";
 
@@ -164,6 +164,33 @@ const denganBonus = hitungAngka({ ...it, bonus: 250_000 });
 cek("bonus menambah kotor", denganBonus.kotor, 4_500_000 + 1_040_000 + 250_000);
 cek("hitung ulang mempertahankan bonus", susunItemBulanan({ bulan: "2026-09", rekap, gaji: gajiT, bon: undefined, jenisTunjangan: jenis, lama: { bonus: 250_000 } }).bonus, 250_000);
 cek("tanpa jenis tunjangan tetap jalan", susunItemBulanan({ bulan: "2026-09", rekap, gaji: gajiT, bon: undefined }).totalTunjangan, 0);
+
+console.log("\n== Tipe hitung gaji per karyawan (10 Des 2026) ==");
+cek("catatan gaji lama tanpa tipe = harian", [tipeHitungGaji(gajiT), tipeHitungGaji(null)], ["HARIAN", "HARIAN"]);
+cek("faktor: tanpa alpa = 1", faktorKehadiran(0, 25), 1);
+cek("faktor: 3 alpa dari 25 hari kerja = 0,88", faktorKehadiran(3, 25), 0.88);
+cek("faktor tidak pernah minus atau lebih dari 1", [faktorKehadiran(40, 25), faktorKehadiran(-2, 25), faktorKehadiran(3, 0)], [0, 1, 1]);
+cek("teks pengali", [teksJumlahSatuan(22), teksJumlahSatuan(0.88), teksJumlahSatuan(1)], ["22", "0,88", "1"]);
+// Contoh slip tipe 1 dari Bang Syam: gaji 4.100.000, makan 600.000/bln, transport 300.000/bln, pengali 0,88.
+const jenisP: any[] = [
+  { id: "jab", nama: "Tunjangan Jabatan", satuan: "BULAN", urutan: 1, aktif: true },
+  { id: "mkn", nama: "Uang Makan", satuan: "HARI", urutan: 2, aktif: true },
+  { id: "trp", nama: "Uang Transport", satuan: "HARI", urutan: 3, aktif: true },
+];
+const gajiP: any = { gajiPokok: 4_100_000, tipeHitung: "PRORATA", tunjangan: { jab: 400_000, mkn: 600_000, trp: 300_000 } };
+const tp = hitungTunjangan(jenisP, gajiP, 22, 0.88);
+cek("prorata: tunjangan bulanan tetap penuh", [tp[0].satuan, tp[0].jumlahSatuan, tp[0].total], ["BULAN", 1, 400_000]);
+cek("prorata: uang makan ikut pengali gaji pokok", [tp[1].satuan, tp[1].jumlahSatuan, tp[1].total], ["PRORATA", 0.88, 528_000]);
+cek("prorata: uang transport ikut pengali gaji pokok", tp[2].total, 264_000);
+const itP = susunItemBulanan({ bulan: "2026-09", rekap: { ...rekap, hadir: 22, dinas: 0, alpa: 3 }, gaji: gajiP, bon: undefined, jenisTunjangan: jenisP, hariKerjaBulan: 25 });
+cek("prorata di payroll: makan + transport + jabatan", itP.totalTunjangan, 528_000 + 264_000 + 400_000);
+cek("prorata di payroll: gaji pokok dipotong alpa dengan perbandingan yang sama", itP.gajiPokok - itP.potonganAlpa, 3_608_000);
+const itPenuh = susunItemBulanan({ bulan: "2026-09", rekap: { ...rekap, hadir: 25, dinas: 0, alpa: 0 }, gaji: gajiP, bon: undefined, jenisTunjangan: jenisP, hariKerjaBulan: 25 });
+cek("prorata tanpa alpa: makan & transport penuh", itPenuh.totalTunjangan, 600_000 + 300_000 + 400_000);
+// Contoh slip tipe 2: makan 35.000/hari, transport 25.000/hari, 27 hari masuk.
+const gajiH: any = { gajiPokok: 4_200_000, tipeHitung: "HARIAN", tunjangan: { jab: 700_000, mkn: 35_000, trp: 25_000 } };
+const th = hitungTunjangan(jenisP, gajiH, 27, 0.5);
+cek("harian: dikali hari masuk, pengali prorata diabaikan", [th[1].satuan, th[1].total, th[2].total], ["HARI", 945_000, 675_000]);
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

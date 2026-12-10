@@ -21,13 +21,14 @@ import {
   pasangTarifBaru,
   semuaProyek,
   semuaSection,
+  simpanFotoNpwp,
   simpanKtp,
   tugaskanKaryawan,
   ubahKaryawan,
 } from "@/lib/data";
 import { useAuth } from "@/lib/auth";
 import { posisiLapangan } from "@/lib/karyawan";
-import { FOLDER_KTP, FOLDER_PROFIL } from "@/lib/cloudinary";
+import { FOLDER_KTP, FOLDER_NPWP, FOLDER_PROFIL } from "@/lib/cloudinary";
 import { bacaAngka, keRupiah, rupiahPenuh } from "@/lib/rupiah";
 import { tarifLemburPerJam, upahSehariDariTarif } from "@/lib/lembur";
 import {
@@ -53,11 +54,27 @@ import type {
 // Memakai jam setempat, bukan UTC. Lihat keTanggal() di lib/absensi.ts.
 const hariIni = () => tanggalHariIni();
 
+/**
+ * "14 Agustus 1995 (31 tahun)". Dibentuk dari angka YYYY-MM-DD langsung,
+ * bukan lewat toISOString(), supaya tanggalnya tidak mundur sehari di WIB.
+ */
+function tampilTanggalLahir(tanggal?: string): string {
+  const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tanggal || "");
+  if (!cocok) return "—";
+  const [tahun, bulan, hari] = [Number(cocok[1]), Number(cocok[2]), Number(cocok[3])];
+  const kini = new Date();
+  let umur = kini.getFullYear() - tahun;
+  if (kini.getMonth() + 1 < bulan || (kini.getMonth() + 1 === bulan && kini.getDate() < hari)) umur -= 1;
+  const teks = new Date(tahun, bulan - 1, hari).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" });
+  return umur >= 0 ? `${teks} (${umur} tahun)` : teks;
+}
+
 function Isi({ kode }: { kode: string }) {
   const { profile } = useAuth();
 
   const [karyawan, setKaryawan] = useState<Employee | null>(null);
   const [ktpUrl, setKtpUrl] = useState<string | null>(null);
+  const [npwpUrl, setNpwpUrl] = useState<string | null>(null);
   const [tarif, setTarif] = useState<SalaryRate[]>([]);
   const [tugas, setTugas] = useState<EmployeeAssignment[]>([]);
   const [memuat, setMemuat] = useState(true);
@@ -109,7 +126,12 @@ function Isi({ kode }: { kode: string }) {
 
   useEffect(() => {
     muatKaryawan().finally(() => setMemuat(false));
-    ambilKtp(kode).then((k) => setKtpUrl(k?.ktpPhotoUrl ?? null)).catch(() => {});
+    ambilKtp(kode)
+      .then((k) => {
+        setKtpUrl(k?.ktpPhotoUrl ?? null);
+        setNpwpUrl(k?.npwpPhotoUrl ?? null);
+      })
+      .catch(() => {});
     semuaProyek().then(setProyek).catch(() => {});
     semuaSection().then(setSections).catch(() => {});
     daftarMandor().then(setMandor).catch(() => {});
@@ -287,6 +309,10 @@ function Isi({ kode }: { kode: string }) {
 
         <dl className="mt-4 grid gap-3 border-t border-line pt-4 text-sm sm:grid-cols-4">
           <div>
+            <dt className="text-muted">Tanggal lahir</dt>
+            <dd className="font-medium text-ink">{tampilTanggalLahir(karyawan.tanggalLahir)}</dd>
+          </div>
+          <div>
             <dt className="text-muted">Divisi</dt>
             <dd className="font-medium text-ink">{karyawan.divisi || "—"}</dd>
           </div>
@@ -357,7 +383,7 @@ function Isi({ kode }: { kode: string }) {
           </div>
         </dl>
 
-        <div className="mt-5 grid gap-6 sm:grid-cols-2">
+        <div className="mt-5 grid gap-6 sm:grid-cols-3">
           <UnggahFoto
             label="Foto profil"
             folder={FOLDER_PROFIL}
@@ -375,6 +401,16 @@ function Isi({ kode }: { kode: string }) {
             onSelesai={async (url, publicId) => {
               await simpanKtp(kode, url, publicId);
               setKtpUrl(url);
+            }}
+          />
+          <UnggahFoto
+            label="Foto NPWP"
+            keterangan="Disimpan terpisah dan hanya bisa dibuka Admin."
+            folder={FOLDER_NPWP}
+            urlSekarang={npwpUrl}
+            onSelesai={async (url, publicId) => {
+              await simpanFotoNpwp(kode, url, publicId);
+              setNpwpUrl(url);
             }}
           />
         </div>
@@ -697,6 +733,14 @@ function Isi({ kode }: { kode: string }) {
                 onChange={(e) => setUData({ ...uData, joinDate: e.target.value })}
               />
             </Field>
+            <Field label="Tanggal lahir">
+              <input
+                type="date"
+                className="input-dasar"
+                value={uData.tanggalLahir || ""}
+                onChange={(e) => setUData({ ...uData, tanggalLahir: e.target.value })}
+              />
+            </Field>
           </div>
 
           <Field label="Alamat">
@@ -967,6 +1011,7 @@ function Isi({ kode }: { kode: string }) {
                   jenisKelamin: uData.jenisKelamin,
                   ...(dataSendiri ? {} : { phone: uData.phone || "", address: uData.address || "" }),
                   joinDate: uData.joinDate || "",
+                  tanggalLahir: uData.tanggalLahir || "",
                   statusKepegawaian: uData.statusKepegawaian,
                   rekeningPembayar: uData.rekeningPembayar || "",
                   kontrakMulai: uData.kontrakMulai || "",

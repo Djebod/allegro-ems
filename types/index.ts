@@ -96,6 +96,8 @@ export interface Employee {
   phone?: string;
   address?: string;
   joinDate?: string;
+  /** Tanggal lahir, YYYY-MM-DD (10 Des 2026). Kosong pada data lama. */
+  tanggalLahir?: string;
   status: EmployeeStatus;
   bankName?: string;
   bankAccountNumber?: string;
@@ -234,6 +236,9 @@ export interface EmployeePrivate {
   employeeId: string;
   ktpPhotoUrl: string | null;
   ktpPublicId: string | null;
+  /** Foto kartu NPWP (10 Des 2026); disimpan bersama KTP karena sama-sama identitas resmi. */
+  npwpPhotoUrl?: string | null;
+  npwpPublicId?: string | null;
   updatedAt?: unknown;
 }
 
@@ -792,6 +797,17 @@ export interface AbsenKantor {
  */
 export type SatuanTunjangan = "BULAN" | "HARI";
 
+/**
+ * Cara menghitung tunjangan kehadiran (jenis bersatuan HARI: uang makan,
+ * transport) seorang karyawan - diatur Finance per orang (10 Des 2026):
+ *  - HARIAN  : nominal per hari x hari masuk kerja. Ini cara lama; catatan
+ *              gaji tanpa `tipeHitung` dibaca sebagai HARIAN.
+ *  - PRORATA : nominal per BULAN x faktor kehadiran, yaitu bagian gaji pokok
+ *              yang tetap dibayar setelah potongan alpa ("ikut gaji pokok").
+ * Tunjangan bersatuan BULAN selalu penuh pada kedua tipe.
+ */
+export type TipeHitungGaji = "HARIAN" | "PRORATA";
+
 export interface JenisTunjangan {
   id: string;
   nama: string;
@@ -807,7 +823,8 @@ export interface JenisTunjangan {
 export interface BarisTunjangan {
   jenisId: string;
   nama: string;
-  satuan: SatuanTunjangan;
+  /** PRORATA: tarif bulanan x faktor kehadiran; `jumlahSatuan` berisi faktornya (mis. 0.88). */
+  satuan: SatuanTunjangan | "PRORATA";
   tarif: number;
   jumlahSatuan: number;
   total: number;
@@ -819,6 +836,8 @@ export interface GajiBulanan {
   gajiPokok: number;
   /** Nominal tunjangan per jenis (id jenis -> rupiah per satuan). */
   tunjangan?: Record<string, number>;
+  /** Kosong pada catatan lama = HARIAN. */
+  tipeHitung?: TipeHitungGaji;
   /** Bulan mulai berlaku, "YYYY-MM". */
   berlakuMulai: string;
   /** Bulan terakhir berlaku. Kosong berarti masih berlaku. */

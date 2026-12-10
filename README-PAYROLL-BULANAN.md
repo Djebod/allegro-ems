@@ -99,3 +99,24 @@ berbeda tiap bulan: diisi manual di formulir Isi tiap orang.
 Rumus kotor sekarang:
 `gaji pokok + tunjangan + bonus + lembur + uang kerajinan + tambahan lain`.
 Security Rules ikut memeriksa rumus ini.
+
+## Tipe hitung per karyawan (10 Des 2026)
+
+Permintaan Bang Syam: ada dua bentuk slip di Allegro. Disetel per orang di
+**Gaji pokok → Ubah** (`gajiBulanan.tipeHitung`, diatur Finance sendiri;
+catatan lama tanpa isian = `HARIAN`, jadi tidak ada yang berubah sebelum diatur).
+
+- `HARIAN`  : tunjangan bersatuan "per hari" (uang makan, transport) =
+  nominal per hari x hari masuk (hadir + dinas luar). Cara lama.
+- `PRORATA` : tunjangan yang sama diisi sebagai nominal **per bulan** dan
+  dikali faktor kehadiran `(hari kerja sebulan - alpa) / hari kerja sebulan`
+  (`faktorKehadiran`) - perbandingan yang sama dengan gaji pokok setelah
+  potongan alpa. Baris payroll: `satuan: "PRORATA"`, `jumlahSatuan` = faktor.
+
+Tunjangan bersatuan "per bulan" selalu penuh di kedua tipe. Gaji pokok tetap
+ditampilkan penuh dengan potongan alpa terpisah (tidak diubah).
+
+**Belum dikonfirmasi Finance** (keputusan Claude): faktor hanya dikurangi
+alpa - cuti, sakit, izin tidak mengurangi. Tarif lembur (contoh slip memakai
+gaji / 208 dan gaji / 168), uang lembur Minggu/libur, dan uang makan lembur
+BELUM diubah; menunggu jawaban Firda.
