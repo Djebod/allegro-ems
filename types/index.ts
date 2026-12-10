@@ -819,8 +819,12 @@ export type TipeHitungGaji = "HARIAN" | "PRORATA";
  *                  (uang luar kota; jawaban Firda 10 Des 2026)
  *  - HARI_LEMBUR : nominal per hari x hari yang punya lembur disetujui
  *                  (uang makan lembur)
+ *  - HARI_MINGGU : nominal per hari x hari masuk Minggu/libur yang disetujui
+ *                  (uang Minggu yang dipisah dari gaji pokok, mis. Ichsan)
+ *  - RAJIN       : nominal per bulan, dibayar hanya bila layak uang rajin
+ *                  (tanpa alpa, izin, sakit) - uang rajin otomatis
  */
-export type CaraTunjangan = "BULAN" | "HARI" | "PRORATA" | "HARI_DINAS" | "HARI_LEMBUR";
+export type CaraTunjangan = "BULAN" | "HARI" | "PRORATA" | "HARI_DINAS" | "HARI_LEMBUR" | "HARI_MINGGU" | "RAJIN";
 
 export interface JenisTunjangan {
   id: string;
@@ -863,6 +867,16 @@ export interface GajiBulanan {
    * Firda, 10 Des 2026). Kosong / 0 = dihitung dari gaji (upah sehari / 6).
    */
   tarifLemburTetap?: number;
+  /**
+   * Orang tertentu (jawaban Firda, 10 Des 2026): gaji pokok dikali pengali
+   *   total masuk kerja / hari kerja sebulan + (jam lembur / 8) / 26
+   * sehingga masuk Minggu/libur menambah gaji. Kosong = tidak dipakai.
+   */
+  pakaiPengali?: boolean;
+  /** Lembur ikut masuk pengali (tidak dibayar per jam). false = lembur dibayar terpisah per jam. */
+  lemburMasukPengali?: boolean;
+  /** Batas atas pengali, mis. 1.3 (kelebihannya hangus) atau 1. Kosong / 0 = tanpa batas. */
+  batasPengali?: number;
   /** Bulan mulai berlaku, "YYYY-MM". */
   berlakuMulai: string;
   /** Bulan terakhir berlaku. Kosong berarti masih berlaku. */
@@ -962,6 +976,12 @@ export interface ItemPayrollBulanan {
   hariDinasLuar?: number;
   /** Hari yang punya lembur disetujui dalam periode (pengali uang makan lembur). */
   hariLembur?: number;
+  /** Hari masuk Minggu/libur yang disetujui dalam periode. */
+  hariMasukLibur?: number;
+  /** Pengali gaji pokok orang yang memakai rumus pengali (sesudah batas). Kosong = tidak memakai. */
+  pengaliGaji?: number;
+  /** Pengali sebelum dibatasi; lebih besar dari `pengaliGaji` berarti ada yang hangus. */
+  pengaliSebelumBatas?: number;
   /**
    * Uang rajin tetap diisi Owner (client A3, 10 Okt 2026); sistem hanya
    * menandai layak atau tidak: gugur bila ada telat, alpa, izin, sakit,

@@ -47,6 +47,14 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         peran: GAJI_STAF,
       },
       {
+        teks: "Payroll bulanan → Gaji pokok → Ubah: untuk orang tertentu bisa dicentang 'Gaji pokok memakai pengali'. Pengalinya = total masuk kerja ÷ hari kerja sebulan + (jam lembur ÷ 8) ÷ 26, jadi masuk hari Minggu atau libur menambah gaji. Bisa dipilih lemburnya ikut masuk pengali atau tetap dibayar per jam, dan bisa diberi batas (misalnya 1,3; kelebihannya hangus, atau 1 bila gajinya tetap). Tambahannya tampil di slip sebagai baris sendiri.",
+        peran: GAJI_STAF,
+      },
+      {
+        teks: "Payroll bulanan → Gaji pokok → Ubah: cara hitung tunjangan bertambah dua lagi. Per hari masuk Minggu/libur (untuk uang Minggu yang dipisah dari gaji pokok) dan Uang rajin (dibayar penuh otomatis hanya bila bulan itu tanpa alpa, izin, dan sakit). Jadi Uang Rajin di daftar tunjangan boleh diisi lagi asal cara hitungnya dipilih 'Uang rajin'.",
+        peran: GAJI_STAF,
+      },
+      {
         teks: "Payroll bulanan → Gaji pokok → Ubah: ada dua cara hitung tunjangan baru. Per hari dinas luar = angka per hari dikali jumlah hari izin Dinas luar yang sudah disetujui (untuk uang luar kota). Per hari lembur = angka per hari dikali jumlah hari yang lemburnya disetujui (untuk uang makan lembur).",
         peran: GAJI_STAF,
       },

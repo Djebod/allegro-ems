@@ -186,3 +186,22 @@ tetap terbaca prorata untuk jenis per hari. Catatan gaji baru tidak lagi menulis
 - Uang rajin di daftar Tunjangan dikosongkan dulu oleh Firda sampai uang rajin otomatis dibuat.
 - Uang kerajinan dipengaruhi **kehadiran, bukan keterlambatan** -> telat tidak lagi menggugurkan
   (`periksaUangRajin`: hanya alpa, izin, sakit).
+
+## Pengali gaji pokok, batas, uang Minggu, uang rajin otomatis (jawaban Firda, 10 Des 2026)
+
+1. Rumus pengali hanya untuk **orang tertentu** -> `gajiBulanan.pakaiPengali` (centang per orang).
+   `pengaliGajiPokok()`: (hari kerja sebulan - hari tidak dibayar + masuk Minggu/libur disetujui) / hari kerja
+   sebulan + (jam lembur / 8) / 26. Cuti, dinas luar, sakit yang tidak dipotong = masuk. Pembagi lembur selalu 26.
+2. Lembur: ada yang masuk pengali, ada yang dipisah -> `lemburMasukPengali` per orang (masuk pengali = lembur
+   per jam nol).
+3. Batas -> `batasPengali` per orang, kelebihannya hangus. Kata Firda batas 1,3: Agus, Heri, Joko, Zapar, Donny,
+   Wisnu, Wildan. Yusuf: selalu 1 x gaji pokok (batas 1, lembur masuk pengali). Firda yang mengisi.
+   Batas HANYA membatasi pengali; lembur yang dibayar terpisah per jam tidak ikut dibatasi (keputusan Claude).
+4. Pengali > 1: kelebihannya jadi baris penerimaan `ID_BARIS_PENGALI` di `tunjangan[]` (gaji pokok tetap angka
+   kontrak, rules tidak berubah). Pengali < 1: jadi potongan tidak masuk = (1 - pengali) x gaji pokok.
+5. Uang Minggu yang dipisah (Ichsan) -> cara tunjangan `HARI_MINGGU` (x `masukLiburDisetujui`).
+6. Uang rajin otomatis, nominal per orang diisi Firda -> cara tunjangan `RAJIN` (penuh bila layak, nol bila tidak).
+   Isian "Uang kerajinan" milik Owner di payroll tetap ada; jangan diisi dua-duanya.
+7. Izin setengah hari: potong 1/2 hari dan menggugurkan uang rajin. BELUM dibangun - perlu kolom baru di
+   baris payroll yang boleh diubah Finance, berarti rules ikut berubah. Sementara: koreksi manual potongan.
+8. Hari dinas luar untuk uang luar kota: hari Minggu ikut dihitung (sudah begitu).

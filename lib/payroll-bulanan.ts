@@ -167,7 +167,7 @@ export function hitungTunjangan(
   /** Faktor kehadiran untuk tipe PRORATA (`faktorKehadiran`). Kosong = 1. */
   faktor = 1,
   /** Pengali khusus: hari dinas luar disetujui dan hari berlembur. Kosong = 0. */
-  hari: { dinasLuar?: number; lembur?: number } = {}
+  hari: { dinasLuar?: number; lembur?: number; masukLibur?: number; layakRajin?: boolean } = {}
 ): BarisTunjangan[] {
   return jenis
     .filter((j) => j.aktif)
@@ -184,6 +184,8 @@ export function hitungTunjangan(
         cara === "HARI" ? hariMasuk
         : cara === "HARI_DINAS" ? Math.max(0, hari.dinasLuar || 0)
         : cara === "HARI_LEMBUR" ? Math.max(0, hari.lembur || 0)
+        : cara === "HARI_MINGGU" ? Math.max(0, hari.masukLibur || 0)
+        : cara === "RAJIN" ? (hari.layakRajin ? 1 : 0)
         : 1;
       const jumlahSatuan = tarif ? pengali : 0;
       return { jenisId: j.id, nama: j.nama, satuan: cara, tarif, jumlahSatuan, total: tarif * jumlahSatuan };
@@ -211,11 +213,47 @@ export const NAMA_CARA_TUNJANGAN: Record<CaraTunjangan, string> = {
   PRORATA: "Per bulan, ikut gaji pokok",
   HARI_DINAS: "Per hari dinas luar (disetujui)",
   HARI_LEMBUR: "Per hari lembur (disetujui)",
+  HARI_MINGGU: "Per hari masuk Minggu/libur (disetujui)",
+  RAJIN: "Uang rajin: hanya bila tanpa alpa, izin, sakit",
 };
+
+/** Pembagi lembur dalam rumus pengali: selalu 26 hari, 8 jam sehari (Firda, 10 Des 2026). */
+export const HARI_PEMBAGI_LEMBUR_PENGALI = 26;
+export const JAM_SEHARI_PENGALI = 8;
+
+/**
+ * Pengali gaji pokok untuk orang tertentu (Firda, 10 Des 2026):
+ *   total masuk kerja / hari kerja sebulan + (jam lembur / 8) / 26
+ * "Total masuk kerja" = hari kerja sebulan - hari tidak dibayar + hari masuk
+ * Minggu/libur yang disetujui (cuti, dinas luar, dan sakit yang tidak
+ * dipotong dihitung masuk). Dibatasi `batas` bila diisi; kelebihannya hangus.
+ * Dibulatkan 4 angka supaya yang tercetak sama dengan yang dikalikan.
+ */
+export function pengaliGajiPokok(opsi: {
+  hariKerjaSebulan: number;
+  tidakDibayar: number;
+  masukLibur: number;
+  /** 0 bila lembur orang ini dibayar terpisah per jam. */
+  jamLembur: number;
+  batas?: number;
+}): { pengali: number; sebelumBatas: number } {
+  if (!(opsi.hariKerjaSebulan > 0)) return { pengali: 1, sebelumBatas: 1 };
+  const masuk = Math.max(0, opsi.hariKerjaSebulan - Math.max(0, opsi.tidakDibayar || 0)) + Math.max(0, opsi.masukLibur || 0);
+  const mentah =
+    masuk / opsi.hariKerjaSebulan +
+    Math.max(0, opsi.jamLembur || 0) / JAM_SEHARI_PENGALI / HARI_PEMBAGI_LEMBUR_PENGALI;
+  const bulat4 = (n: number) => Math.round(n * 10000) / 10000;
+  const sebelumBatas = bulat4(mentah);
+  const batas = opsi.batas && opsi.batas > 0 ? opsi.batas : Infinity;
+  return { pengali: bulat4(Math.min(mentah, batas)), sebelumBatas };
+}
+
+/** Id baris tambahan gaji pokok dari pengali (bukan jenis tunjangan sungguhan). */
+export const ID_BARIS_PENGALI = "__pengali";
 
 /** Akhiran satuan di slip dan rincian: "/hari" atau "/bln". */
 export function satuanTunjangan(cara: CaraTunjangan): "hari" | "bln" {
-  return cara === "HARI" || cara === "HARI_DINAS" || cara === "HARI_LEMBUR" ? "hari" : "bln";
+  return cara === "HARI" || cara === "HARI_DINAS" || cara === "HARI_LEMBUR" || cara === "HARI_MINGGU" ? "hari" : "bln";
 }
 
 /**
@@ -364,20 +402,54 @@ export function susunItemBulanan(opsi: {
   const sakitSebelumnya = Math.max(0, opsi.sakitSebelumnya || 0);
   const hariDinas = Math.max(0, opsi.hariDinasLuar || 0);
   const hariBerlembur = opsi.tanpaLembur ? 0 : Math.max(0, opsi.hariLembur || 0);
+  const masukLibur = Math.max(0, r.masukLiburDisetujui || 0);
+  const uangRajin = periksaUangRajin(r);
   const tidakDibayar = hariTidakDibayar(r, sakitSebelumnya);
   const tunjangan = hitungTunjangan(opsi.jenisTunjangan || [], opsi.gaji, r.hadir + r.dinas, faktorKehadiran(tidakDibayar, hariKerjaSebulan), {
     dinasLuar: hariDinas,
     lembur: hariBerlembur,
+    masukLibur,
+    layakRajin: uangRajin.layak,
   });
   const upahSehari = upahSehariStaf(opsi.gaji?.gajiPokok || 0, hariKerjaSebulan);
   // Tarif yang sudah disepakati per orang mengalahkan rumus (jawaban Firda, 10 Des 2026).
   const tarifTetap = Math.max(0, Math.round(opsi.gaji?.tarifLemburTetap || 0));
   const tarifLembur = tarifTetap || tarifLemburPerJam(upahSehari);
   const lemburJam = opsi.tanpaLembur ? 0 : Math.max(0, opsi.jamLembur || 0);
-  const lemburOtomatis = Math.round(lemburJam * tarifLembur);
-  const potonganAlpaOtomatis = Math.round(tidakDibayar * upahSehari);
+
+  // Orang tertentu memakai pengali gaji pokok (Firda, 10 Des 2026). Lemburnya
+  // bisa ikut masuk pengali (tidak dibayar per jam) atau tetap terpisah.
+  const gajiPokok = opsi.gaji?.gajiPokok || 0;
+  const pakaiPengali = !!opsi.gaji?.pakaiPengali && gajiPokok > 0;
+  const lemburKePengali = pakaiPengali && !!opsi.gaji?.lemburMasukPengali;
+  const hasilPengali = pakaiPengali
+    ? pengaliGajiPokok({
+        hariKerjaSebulan,
+        tidakDibayar,
+        masukLibur,
+        jamLembur: lemburKePengali ? lemburJam : 0,
+        batas: opsi.gaji?.batasPengali,
+      })
+    : null;
+  if (hasilPengali && hasilPengali.pengali > 1) {
+    // Kelebihan di atas 1 x gaji pokok dicatat sebagai baris penerimaan
+    // sendiri, supaya gaji pokok di slip tetap angka kontraknya.
+    const lebih = Math.round((hasilPengali.pengali - 1) * 10000) / 10000;
+    tunjangan.push({
+      jenisId: ID_BARIS_PENGALI,
+      nama: lemburKePengali ? "Tambahan Minggu/Libur & Lembur" : "Tambahan Masuk Minggu/Libur",
+      satuan: "PRORATA",
+      tarif: gajiPokok,
+      jumlahSatuan: lebih,
+      total: Math.round(gajiPokok * lebih),
+    });
+  }
+
+  const lemburOtomatis = lemburKePengali ? 0 : Math.round(lemburJam * tarifLembur);
+  const potonganAlpaOtomatis = hasilPengali
+    ? Math.round(Math.max(0, 1 - hasilPengali.pengali) * gajiPokok)
+    : Math.round(tidakDibayar * upahSehari);
   const lembur = opsi.tanpaLembur ? 0 : pakaiKoreksi(lama.lembur, lama.lemburOtomatis, lemburOtomatis);
-  const uangRajin = periksaUangRajin(r);
 
   // BPJS: isian lama yang belum dipisah dibawa ke Ketenagakerjaan supaya
   // koreksi totalnya tidak hilang saat hitung ulang.
@@ -428,13 +500,15 @@ export function susunItemBulanan(opsi: {
     sakitBersurat: r.sakit - Math.min(r.sakit, Math.max(0, r.sakitTanpaSurat || 0)),
     hariDinasLuar: hariDinas,
     hariLembur: hariBerlembur,
+    hariMasukLibur: masukLibur,
+    ...(hasilPengali ? { pengaliGaji: hasilPengali.pengali, pengaliSebelumBatas: hasilPengali.sebelumBatas } : {}),
     layakUangRajin: uangRajin.layak,
     penggugurUangRajin: uangRajin.penggugur,
 
     bonus: lama.bonus ?? 0,
     lembur,
     // Keterangan ikut otomatis selama belum ditulis sendiri.
-    lemburKet: lama.lemburKet || (lemburJam > 0 ? `${lemburJam} jam` : ""),
+    lemburKet: lama.lemburKet || (lemburJam > 0 ? `${lemburJam} jam${lemburKePengali ? " (masuk pengali gaji pokok)" : ""}` : ""),
     potonganAlpa: pakaiKoreksi(lama.potonganAlpa, lama.potonganAlpaOtomatis, potonganAlpaOtomatis),
     uangKerajinan: lama.uangKerajinan ?? 0,
     tambahanLain: lama.tambahanLain ?? 0,

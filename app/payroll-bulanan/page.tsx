@@ -170,6 +170,9 @@ function GajiPokok() {
   const [catatan, setCatatan] = useState("");
   const [cara, setCara] = useState<Record<string, CaraTunjangan>>({});
   const [tarifLembur, setTarifLembur] = useState("");
+  const [pakaiPengali, setPakaiPengali] = useState(false);
+  const [lemburPengali, setLemburPengali] = useState(false);
+  const [batasPengali, setBatasPengali] = useState("");
   const [sibuk, setSibuk] = useState(false);
   const [salahForm, setSalahForm] = useState<string | null>(null);
 
@@ -226,6 +229,9 @@ function GajiPokok() {
     setCatatan("");
     setCara(Object.fromEntries(jenis.map((j) => [j.id, caraTunjangan(kini, j)])));
     setTarifLembur(kini?.tarifLemburTetap ? keRupiah(kini.tarifLemburTetap) : "");
+    setPakaiPengali(!!kini?.pakaiPengali);
+    setLemburPengali(!!kini?.lemburMasukPengali);
+    setBatasPengali(kini?.batasPengali ? String(kini.batasPengali).replace(".", ",") : "");
     setSalahForm(null);
   }
 
@@ -240,6 +246,9 @@ function GajiPokok() {
         tunjangan: Object.fromEntries(Object.entries(isiTunjangan).map(([k, v]) => [k, bacaAngka(v)])),
         caraTunjangan: cara,
         tarifLemburTetap: bacaAngka(tarifLembur),
+        pakaiPengali,
+        lemburMasukPengali: lemburPengali,
+        batasPengali: Number(batasPengali.replace(",", ".")) || 0,
         berlakuMulai: mulai,
         catatan,
         semua: gaji,
@@ -399,7 +408,8 @@ function GajiPokok() {
                 Cara hitung dipilih per tunjangan untuk orang ini. <b>Per bulan (penuh)</b>: dibayar utuh.{" "}
                 <b>Per hari masuk</b>: angka per hari dikali hari masuk kerja (hadir + dinas luar).{" "}
                 <b>Per bulan, ikut gaji pokok</b>: angka per bulan yang berkurang sebanding bila gaji pokok dipotong
-                (alpa, izin, sakit yang dipotong). Bonus bulanan diisi terpisah di payroll setiap bulan.
+                (alpa, izin, sakit yang dipotong). <b>Uang rajin</b>: dibayar penuh hanya bila bulan itu tanpa alpa,
+                izin, dan sakit. Bonus bulanan diisi terpisah di payroll setiap bulan.
               </p>
             </div>
             <Field
@@ -429,6 +439,39 @@ function GajiPokok() {
                 onChange={(e) => setTarifLembur(bacaAngka(e.target.value) ? keRupiah(bacaAngka(e.target.value)) : "")}
               />
             </Field>
+            <div className="rounded-lg border border-line p-3">
+              <label className="flex items-start gap-2 text-sm font-semibold text-ink">
+                <input type="checkbox" className="mt-1" checked={pakaiPengali} onChange={(e) => setPakaiPengali(e.target.checked)} />
+                <span>Gaji pokok memakai pengali (masuk Minggu/libur menambah gaji)</span>
+              </label>
+              <p className="mt-1 text-[11px] text-muted">
+                Pengali = total masuk kerja ÷ hari kerja sebulan + (jam lembur ÷ 8) ÷ 26. Cuti, dinas luar, dan sakit
+                yang tidak dipotong dihitung masuk. Hanya untuk orang tertentu; kalau tidak dicentang, gaji dihitung
+                seperti biasa.
+              </p>
+              {pakaiPengali && (
+                <div className="mt-3 space-y-3">
+                  <label className="flex items-start gap-2 text-sm text-ink">
+                    <input type="checkbox" className="mt-1" checked={lemburPengali} onChange={(e) => setLemburPengali(e.target.checked)} />
+                    <span>
+                      Lembur ikut masuk pengali <span className="text-muted">(tidak dibayar per jam lagi). Tidak dicentang = lembur tetap dibayar per jam.</span>
+                    </span>
+                  </label>
+                  <Field
+                    label="Batas pengali"
+                    bantuan="mis. 1,3 = paling banyak 1,3 × gaji pokok, kelebihannya hangus. Isi 1 bila gajinya tetap 1 × walau masuk Minggu atau lembur. Kosong = tanpa batas."
+                  >
+                    <input
+                      className="input-dasar"
+                      inputMode="decimal"
+                      placeholder="kosong = tanpa batas"
+                      value={batasPengali}
+                      onChange={(e) => setBatasPengali(e.target.value.replace(/[^\d.,]/g, ""))}
+                    />
+                  </Field>
+                </div>
+              )}
+            </div>
             <Field label="Catatan" bantuan="mis. kenaikan tahunan, penyesuaian jabatan">
               <input className="input-dasar" value={catatan} onChange={(e) => setCatatan(e.target.value)} />
             </Field>

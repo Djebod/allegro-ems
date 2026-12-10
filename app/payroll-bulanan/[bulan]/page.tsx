@@ -656,7 +656,7 @@ function Isi({ bulan }: { bulan: string }) {
                   <div key={t.jenisId} className="flex justify-between gap-2 py-0.5">
                     <span className="text-muted">
                       {t.nama}
-                      {t.tarif ? ` · ${teksJumlahSatuan(t.jumlahSatuan)} ${{ HARI: "hari masuk", PRORATA: "(ikut gaji pokok)", BULAN: "bln", HARI_DINAS: "hari dinas luar", HARI_LEMBUR: "hari lembur" }[t.satuan]} × ${bolehGaji && tampilGaji ? r(t.tarif) : "•••"}` : ""}
+                      {t.tarif ? ` · ${teksJumlahSatuan(t.jumlahSatuan)} ${{ HARI: "hari masuk", PRORATA: "(ikut gaji pokok)", BULAN: "bln", HARI_DINAS: "hari dinas luar", HARI_LEMBUR: "hari lembur", HARI_MINGGU: "hari Minggu/libur", RAJIN: "(bila layak)" }[t.satuan]} × ${bolehGaji && tampilGaji ? r(t.tarif) : "•••"}` : ""}
                     </span>
                     <span className="tracking-wider text-ink">{t.total ? (bolehGaji && tampilGaji ? r(t.total) : SAMARAN_GAJI) : "-"}</span>
                   </div>

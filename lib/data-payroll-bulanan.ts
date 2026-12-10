@@ -143,6 +143,10 @@ export async function pasangGajiBaru(opsi: {
   caraTunjangan?: Record<string, CaraTunjangan>;
   /** Tarif lembur per jam yang disepakati. Kosong / 0 = ikut rumus. */
   tarifLemburTetap?: number;
+  pakaiPengali?: boolean;
+  lemburMasukPengali?: boolean;
+  /** Batas pengali, mis. 1.3. Kosong / 0 = tanpa batas. */
+  batasPengali?: number;
   berlakuMulai: string;
   catatan: string;
   semua: GajiBulanan[];
@@ -184,6 +188,9 @@ export async function pasangGajiBaru(opsi: {
       )
     ),
     tarifLemburTetap: Math.max(0, Math.round(Number(opsi.tarifLemburTetap) || 0)),
+    pakaiPengali: !!opsi.pakaiPengali,
+    lemburMasukPengali: !!opsi.pakaiPengali && !!opsi.lemburMasukPengali,
+    batasPengali: opsi.pakaiPengali ? Math.max(0, Math.round((Number(opsi.batasPengali) || 0) * 100) / 100) : 0,
     berlakuMulai: opsi.berlakuMulai,
     berlakuSampai: null,
     catatan: opsi.catatan.trim(),
