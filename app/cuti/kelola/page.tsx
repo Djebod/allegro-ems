@@ -222,6 +222,7 @@ function Isi() {
         oleh: profile?.email || "",
         bypassOwner: ownerSendiri && status === "DISETUJUI",
         setujuSendiri: financeSendiri && status === "DISETUJUI",
+        lewatiTahapOwner: isOwner && !sendiriPutus && status === "DISETUJUI",
         tandaiDiketahuiJuga: pendekPutus && !financeSendiri && bolehCadangan && tandaiJuga,
       });
       setPutus(null);
@@ -398,6 +399,8 @@ function Isi() {
                       {p.diketahuiOleh && <p className="text-[10px] text-muted">diketahui {p.diketahuiOleh}</p>}
                       {p.diperiksaOleh && <p className="text-[10px] text-muted">diperiksa {p.diperiksaOleh}</p>}
                       {p.setujuSendiri && <p className="text-[10px] text-muted">disetujui sendiri (Finance)</p>}
+                      {p.lewatiTahapOwner && <p className="text-[10px] text-muted">disetujui langsung Owner (tahap dilewati)</p>}
+                      {p.bypassOwner && <p className="text-[10px] text-muted">cuti Owner (bypass)</p>}
                       {p.dibatalkanOleh && <p className="text-[10px] text-muted">{p.dicabut ? "dicabut" : "dibatalkan"} {p.dibatalkanOleh}</p>}
                     </td>
                     <td className="whitespace-nowrap text-right">
@@ -676,9 +679,10 @@ function Isi() {
             {!isOwner && tahapPutus === "OWNER" && (
               <p className="text-xs text-muted">Sudah diteruskan, menunggu keputusan Ko Freddy. Anda masih bisa menolak bila perlu.</p>
             )}
-            {!pendekPutus && isOwner && !ownerSendiri && tahapPutus !== "OWNER" && (
+            {isOwner && !sendiriPutus && tahapPutus !== "OWNER" && (
               <p className="rounded-lg border border-kuning-500 bg-kuning-400/20 px-3 py-2 text-xs text-allegro-800">
-                Belum diperiksa Finance, jadi belum bisa disetujui. Menolak tetap bisa.
+                Tahap atasan/Finance belum lengkap. Anda tetap bisa <b>Setujui langsung</b>; tahap yang masih kosong
+                tercatat atas nama Anda (dilewati Owner).
               </p>
             )}
 
@@ -697,11 +701,16 @@ function Isi() {
                   className="btn-utama flex-1"
                   disabled={
                     sibuk ||
-                    !(ownerSendiri || (pendekPutus ? bolehSetujuiPendek : tahapPutus === "OWNER" && !sendiriPutus))
+                    !(
+                      ownerSendiri ||
+                      // Owner boleh menyetujui langsung di tahap mana pun (v24).
+                      (isOwner && !sendiriPutus) ||
+                      (pendekPutus ? bolehSetujuiPendek : tahapPutus === "OWNER" && !sendiriPutus)
+                    )
                   }
                   onClick={() => simpanKeputusan("DISETUJUI")}
                 >
-                  Setujui
+                  {isOwner && !sendiriPutus && tahapPutus !== "OWNER" ? "Setujui langsung" : "Setujui"}
                 </button>
               )}
               <button

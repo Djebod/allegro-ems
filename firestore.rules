@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 23 — ditulis 10 Des 2026 pukul 17.05 WIB
+//  VERSI RULES: 24 — ditulis 10 Des 2026 pukul 17.49 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v24 10 Des 2026 17.49  Owner boleh "Setujui langsung" cuti/izin orang lain di tahap mana pun (lewatiTahapOwner == true, diketahuiOleh & diperiksaOleh wajib terisi namanya) — cuti Firda (atasan Ko Freddy, Finance tak bisa memeriksa miliknya sendiri) tidak macet lagi
 //   v23 10 Des 2026 17.05  izin & sakit selesai di Finance (jenisAlurFinance): diketahui atasan -> DISETUJUI Finance/HR/Admin/Owner (final, tanpa periksa & Ko Freddy); izin/sakit milik Finance sendiri boleh langsung disetujui sendiri (setujuSendiri); Owner boleh MENCABUT izin/sakit yang sudah disetujui kapan saja (DIBATALKAN + dicabut)
 //   v22 10 Des 2026 16.35  bypass Owner/direksi: cuti milik Owner sendiri (mis. Ko Freddy) boleh langsung DISETUJUI tanpa diketahui atasan / diperiksa Finance, wajib bertanda bypassOwner, diputuskanPada = jam server (leaveRequests)
 //   v21 10 Des 2026 15.32  cuti & izin: alur diketahui atasan -> diperiksa Finance (diperiksaOleh, HR/Admin cadangan, sekali) -> disetujui HANYA Owner (diputuskanPada = jam server); tahap tidak bisa diisi saat mengajukan; menolak boleh selama menunggu; Owner boleh membatalkan cuti yang sudah disetujui paling lama 48 jam sesudah disetujui; batas kewenangan cuti tidak dipakai lagi (Bang Syam)
@@ -1606,10 +1607,16 @@ service cloud.firestore {
                                  'diketahuiOleh', 'diketahuiPada', 'updatedAt']))
               // Menyetujui: hanya Owner, sesudah diketahui dan diperiksa. Jam
               // keputusan dari server, dasar batas pembatalan 48 jam.
+              // v24: Owner boleh "Setujui langsung" di tahap mana pun
+              // (lewatiTahapOwner); tahap yang kosong wajib diisi namanya, supaya
+              // cuti yang atasannya Ko Freddy / milik Finance tidak macet.
               || (request.resource.data.status == 'DISETUJUI'
                   && isOwner()
-                  && resource.data.get('diketahuiOleh', null) != null
-                  && resource.data.get('diperiksaOleh', null) != null
+                  && ((resource.data.get('diketahuiOleh', null) != null
+                       && resource.data.get('diperiksaOleh', null) != null)
+                      || (request.resource.data.get('lewatiTahapOwner', false) == true
+                          && request.resource.data.get('diketahuiOleh', null) != null
+                          && request.resource.data.get('diperiksaOleh', null) != null))
                   && request.resource.data.diputuskanPada == request.time)
             )
           ) || (

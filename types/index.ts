@@ -560,6 +560,8 @@ export interface PengajuanCuti {
   bypassOwner?: boolean;
   /** Izin/sakit milik Finance disetujui sendiri, langsung (10 Des 2026, rules v23). */
   setujuSendiri?: boolean;
+  /** Disetujui langsung Owner sebelum tahap atasan/Finance lengkap (rules v24). */
+  lewatiTahapOwner?: boolean;
   /** Izin/sakit yang disetujui Finance lalu dicabut Ko Freddy (status DIBATALKAN). */
   dicabut?: boolean;
   /** Diteruskan ke Owner karena di atas batas kewenangan (5 Des 2026). */

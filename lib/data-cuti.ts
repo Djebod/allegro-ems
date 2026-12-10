@@ -351,11 +351,21 @@ export async function putuskanPengajuan(opsi: {
    * diketahui atasan (Bang Syam, 10 Des 2026, rules v23). Tercatat setujuSendiri.
    */
   setujuSendiri?: boolean;
+  /**
+   * Owner "Setujui langsung" di tahap mana pun (Bang Syam, 10 Des 2026, rules
+   * v24). Tahap diketahui/diperiksa yang masih kosong diisi nama Owner dan
+   * ditandai lewatiTahapOwner.
+   */
+  lewatiTahapOwner?: boolean;
 }) {
   const db = dbClient();
   const aturan = JENIS_CUTI[opsi.pengajuan.jenis];
   const tahun = Number(opsi.pengajuan.tanggalMulai.slice(0, 4));
-  const bypass = !!opsi.bypassOwner && opsi.status === "DISETUJUI";
+  const lewati =
+    !!opsi.lewatiTahapOwner &&
+    opsi.status === "DISETUJUI" &&
+    !(opsi.pengajuan.diketahuiOleh && opsi.pengajuan.diperiksaOleh);
+  const bypass = (!!opsi.bypassOwner && opsi.status === "DISETUJUI") || lewati;
   // Izin & sakit selesai di Finance, tanpa tahap periksa / Ko Freddy (v23).
   const pendek = alurFinance(opsi.pengajuan.jenis);
   const sendiri = pendek && !!opsi.setujuSendiri && opsi.status === "DISETUJUI";
@@ -410,7 +420,7 @@ export async function putuskanPengajuan(opsi: {
     ...(bypass && !opsi.pengajuan.diperiksaOleh
       ? { diperiksaOleh: opsi.oleh, diperiksaPada: serverTimestamp() }
       : {}),
-    ...(bypass ? { bypassOwner: true } : {}),
+    ...(lewati ? { lewatiTahapOwner: true } : bypass ? { bypassOwner: true } : {}),
     ...(sendiri ? { setujuSendiri: true } : {}),
   });
   await batch.commit();
