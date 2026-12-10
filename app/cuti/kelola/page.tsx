@@ -86,6 +86,36 @@ function Isi() {
     [saldo, karyawan, tahun]
   );
 
+  /**
+   * Cuti yang sudah diambil dan sisanya, supaya yang memutuskan tidak perlu
+   * membuka tab Saldo (permintaan Ko Freddy, 10 Des 2026). Hanya untuk jenis
+   * yang memotong saldo tahunan atau jatah sakit, dan hanya tahun berjalan:
+   * saldo yang dimuat halaman ini hanya tahun ini.
+   */
+  function infoSaldo(p: PengajuanCuti) {
+    const aturan = JENIS_CUTI[p.jenis];
+    if (!aturan?.potongSaldo && !aturan?.potongSakit) return null;
+    const tahunCuti = Number(p.tanggalMulai.slice(0, 4));
+    if (tahunCuti !== tahun) return { teks: `saldo ${tahunCuti} belum ada`, kurang: false };
+    const s = saldo.find((x) => x.employeeId === p.employeeId) || null;
+    if (!s) return { teks: "belum punya kartu cuti", kurang: true };
+    const sakit = !aturan.potongSaldo;
+    const diambil = sakit ? s.sakitTerpakai : s.tahunanTerpakai;
+    const sisa = sakit ? sisaSakit(s) : sisaTahunan(s);
+    // Saldo baru dipotong saat disetujui, jadi pengajuan yang masih menunggu
+    // belum termasuk di "diambil".
+    const sesudah = p.status === "DIAJUKAN" ? sisa - (p.jumlahHari || 0) : null;
+    return {
+      teks: `${sakit ? "sakit " : ""}diambil ${diambil} · sisa ${sisa} hari`,
+      sesudah,
+      kurang: sesudah !== null && sesudah < 0,
+      sakit,
+      diambil,
+      sisa,
+      jatah: sakit ? s.jatahSakit : s.jatahTahunan + s.penyesuaian,
+    };
+  }
+
   const belumPunyaSaldo = useMemo(
     () =>
       karyawan.filter(
@@ -213,6 +243,7 @@ function Isi() {
                   <th>Jenis</th>
                   <th>Tanggal</th>
                   <th className="text-right">Hari</th>
+                  <th>Saldo cuti</th>
                   <th>Alasan</th>
                   <th>Status</th>
                   <th></th>
@@ -244,6 +275,22 @@ function Isi() {
                       {p.jamKeluar && ` · ${p.jamKeluar}–${p.jamKembali}`}
                     </td>
                     <td className="text-right">{p.jumlahHari || "—"}</td>
+                    <td className="whitespace-nowrap text-xs">
+                      {(() => {
+                        const info = infoSaldo(p);
+                        if (!info) return <span className="text-muted">—</span>;
+                        return (
+                          <>
+                            <span className="text-ink">{info.teks}</span>
+                            {info.sesudah !== undefined && info.sesudah !== null && (
+                              <span className={`block text-[10px] ${info.kurang ? "font-semibold text-red-700" : "text-muted"}`}>
+                                sisa {info.sesudah} hari bila disetujui
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td className="max-w-[240px]">
                       <p className="truncate text-muted" title={p.alasan}>
                         {p.alasan}
@@ -449,6 +496,32 @@ function Isi() {
                 </a>
               )}
             </div>
+
+            {(() => {
+              const info = infoSaldo(putus);
+              if (!info) return null;
+              if (info.jatah === undefined) {
+                return <p className="text-xs text-muted">Saldo cuti: {info.teks}.</p>;
+              }
+              return (
+                <div className="grid grid-cols-3 gap-2 text-center text-sm">
+                  <div className="rounded-lg border border-line p-2">
+                    <p className="text-[10px] text-muted">{info.sakit ? "Jatah sakit" : "Jatah cuti"} {tahun}</p>
+                    <p className="font-semibold text-ink">{info.jatah} hari</p>
+                  </div>
+                  <div className="rounded-lg border border-line p-2">
+                    <p className="text-[10px] text-muted">Sudah diambil</p>
+                    <p className="font-semibold text-ink">{info.diambil} hari</p>
+                  </div>
+                  <div className={`rounded-lg border p-2 ${info.kurang ? "border-red-300 bg-red-50" : "border-line"}`}>
+                    <p className="text-[10px] text-muted">Sisa{info.sesudah !== null ? " bila disetujui" : ""}</p>
+                    <p className={`font-semibold ${info.kurang ? "text-red-700" : "text-ink"}`}>
+                      {info.sesudah ?? info.sisa} hari
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
 
             {JENIS_CUTI[putus.jenis]?.potongSaldo && (
               <p className="text-xs text-muted">

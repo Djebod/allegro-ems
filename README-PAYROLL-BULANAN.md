@@ -209,3 +209,55 @@ tetap terbaca prorata untuk jenis per hari. Catatan gaji baru tidak lagi menulis
 **Izin setengah hari - DIBANGUN (10 Des 2026, rules v16):** kolom manual `izinSetengahHari` di baris payroll
 (formulir Isi, Finance/Owner). Dipakai saat Hitung ulang: `hariTidakDibayar` + 0,5 per kejadian dan uang rajin
 gugur. `izinSetengahDihitung` = angka yang sudah masuk hitungan; kalau beda, `peringatanItem` meminta Hitung ulang.
+
+## Jawaban Firda atas 22 pertanyaan detail (10 Des 2026)
+
+Sudah sesuai aplikasi, tidak ada perubahan:
+1. Pengali (25 + 2) / 25 = 1,08: **betul**, pembagi hari kerja bulan itu (bukan 26).
+2. Masuk Minggu mengganti hari alpa ((25 - 4 + 1) / 25): **betul**.
+3. Lembur 7 orang (Agus, Heri, Joko, Zapar, Donny, Wisnu, Wildan) **semua masuk pengali**. Data: centang
+   `lemburMasukPengali` per orang (diisi Firda).
+4. Lembur yang dibayar terpisah **tidak** kena batas 1,3.
+5. Masuk Minggu/libur hanya dari pengajuan "Masuk hari libur" yang disetujui + absen: **setuju**.
+6. Libur nasional = hari Minggu: **betul**.
+8. Yusuf: alpa/izin tetap memotong gaji pokok, hanya tambahannya yang tidak: **betul**.
+9. Uang makan/transport maksimal 1 walau pengali > 1: **betul**.
+10. Jatah sakit per tahun kalender: **betul**.
+13. Sakit setengah hari = izin setengah hari; kalau masih bisa membantu (TF, kerjaan) dianggap masuk. Firda yang
+    memutuskan lewat isian izin setengah hari (sudah ada).
+16. Sakit walaupun bersurat menggugurkan uang rajin: **betul**.
+20. Ichsan masuk Minggu dapat uang Minggu + transport + makan: hari masuk libur disetujui sudah dihitung hadir.
+21. Sabtu hari kerja: **betul**.
+
+Perlu dibangun:
+7. Masuk Minggu/libur: penuh sehari = 1 hari; lewat 17.00 = lembur (pengajuan lembur biasa). **Tidak penuh =
+   gaji pokok / hari kerja / 8 x jam kerja** (contoh Firda "08.00-10.00 = 4 jam" - jamnya perlu dipastikan).
+11. Sakit sebelum aplikasi: tidak perlu diinput, "di-refresh Januari" (tertulis 2026, kemungkinan maksudnya 2027).
+12. Surat sakit susulan: karyawan boleh menambah lampiran **maksimal H+3 setelah tanggal masuk kembali**, dan Firda
+    boleh mencentang "surat sudah diterima". Perlu ubah rules `leaveRequests`.
+14. Izin setengah hari = **pulang lebih dari 2 jam sebelum jam pulang** atau **datang telat lebih dari 2 jam**.
+    Tampilkan daftar kejadiannya di samping isian.
+15. Lupa absen pulang atau masuk **tanpa lapor = alpa**. Sekarang hari tanpa absen pulang dihitung hadir (dibayar).
+    Kalau lapor, Firda mengoreksi jam absennya. Firda bertanya maksud "istirahat tidak ditutup" (dijelaskan).
+17. Firda tidak melihat isian "Uang kerajinan" karena hanya untuk Owner.
+18. Tarif lembur bila tidak ditetapkan per orang: **gaji pokok / 26 / 8 per jam** (bukan upah sehari / 6).
+19. Uang makan lembur Ichsan: hanya untuk hari yang lemburnya **lewat 22.00** (`overtimeRequests.jamSelesai`).
+22. Masuk/keluar di tengah bulan: gaji pokok **proporsional** hari kerja yang dijalani. Perlu kolom tanggal keluar
+    di data karyawan (belum ada); sekarang hari sebelum `joinDate` tidak dihitung alpa, jadi tetap dibayar penuh.
+
+## Pertanyaan susulan ke Firda (10 Des 2026) - MENUNGGU JAWABAN
+
+Dikirim lewat Bang Syam. Sebelum dijawab, no. 7 dan 15 di atas BELUM dibangun.
+
+1. Masuk Minggu tidak penuh: "08.00-10.00 = 4 jam" padahal 2 jam. Dibayar sesuai jam kerja, atau ada minimal
+   (mis. 4 jam)?
+2. Jatah sakit "refresh Januari 2026": maksudnya Januari 2027 (sakit 2026 tidak perlu diinput)?
+3. Lupa absen pulang tanpa lapor = alpa (lapor -> Firda isi jam pulang di Absensi kantor): mulai gaji Desember
+   (27 Nov-26 Des) atau mulai gaji Januari?
+4. Istirahat tidak ditutup (absen istirahat tanpa selesai istirahat): sekarang hanya ditandai, tidak memotong gaji.
+   Biarkan atau diperlakukan lain?
+5. Isian "Uang kerajinan" khusus Owner disembunyikan supaya tidak dobel dengan uang rajin otomatis? (perlu
+   konfirmasi Ko Freddy juga)
+6. Surat sakit susulan H+3 setelah masuk kembali (sakit 10-11, masuk 12, paling lambat 15)? Lewat batas =
+   sakit tanpa surat (dipotong)?
+7. Kolom baru "Tanggal keluar" di Data Karyawan untuk gaji proporsional, diisi Firda?
