@@ -1,4 +1,4 @@
-import { pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
+import { jumlahPerBagian, periksaPembagian, rincianBayar, pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import type { EmployeeLoan, GajiBulanan } from "@/types";
 
@@ -287,6 +287,24 @@ cek("tanpa isian: tidak ada potongan dan tetap layak", [susunItemBulanan({ ...da
 cek("diubah tetapi belum dihitung ulang -> diperingatkan", peringatanItem({ ...itS, izinSetengahHari: 1 }).some((x) => x.includes("Hitung ulang")), true);
 cek("sudah dihitung -> tidak diperingatkan", peringatanItem(itS).some((x) => x.includes("Hitung ulang")), false);
 cek("hitungAngka merapikan isian", hitungAngka({ ...itS, izinSetengahHari: undefined }).izinSetengahHari, 0);
+
+console.log("\n== Gaji dibagi ke beberapa rekening/proyek (Reinaldo, 10 Des 2026) ==");
+const bagi = (proyekNama: string, rekening: string, nominal: number) => ({ proyekId: proyekNama, proyekNama, rekening, nominal });
+const baris1 = { bersih: 5_000_000, rekeningPembayar: "ALLEGRO BANDUNG", pembagianBayar: [bagi("JKT", "ALLEGRO JAKARTA", 3_000_000)] };
+cek("sisa ke rekening utama", rincianBayar(baris1).map((b) => [b.rekening, b.nominal]), [["ALLEGRO JAKARTA", 3_000_000], ["ALLEGRO BANDUNG", 2_000_000]]);
+cek("tanpa pembagian = seluruhnya rekening utama", rincianBayar({ bersih: 4_000_000, rekeningPembayar: "OCTO" }).map((b) => [b.rekening, b.nominal]), [["OCTO", 4_000_000]]);
+cek("dibagi habis: tidak ada sisa", rincianBayar({ ...baris1, pembagianBayar: [bagi("A", "OCTO", 2_000_000), bagi("B", "ALPHA", 3_000_000)] }).length, 2);
+cek("gaji turun setelah hitung ulang: bagian dipotong, total tetap = gaji", rincianBayar({ ...baris1, bersih: 2_500_000 }).map((b) => b.nominal), [2_500_000]);
+cek("periksa: melebihi gaji ditolak", periksaPembagian([bagi("A", "OCTO", 6_000_000)], 5_000_000).length > 0, true);
+cek("periksa: rekening kosong ditolak", periksaPembagian([bagi("A", "", 1_000)], 5_000_000).length > 0, true);
+cek("periksa: nominal nol ditolak", periksaPembagian([bagi("A", "OCTO", 0)], 5_000_000).length > 0, true);
+cek("periksa: sah", periksaPembagian([bagi("A", "OCTO", 5_000_000)], 5_000_000), []);
+const dua = [baris1, { bersih: 1_000_000, rekeningPembayar: "ALLEGRO JAKARTA" }];
+cek("jumlah per rekening", jumlahPerBagian(dua, "rekening"), { "ALLEGRO JAKARTA": 4_000_000, "ALLEGRO BANDUNG": 2_000_000 });
+cek("jumlah per proyek", jumlahPerBagian(dua, "proyek"), { JKT: 3_000_000, "Tanpa proyek": 3_000_000 });
+const itBagi = susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX, jenisTunjangan: jenisX, lama: { pembagianBayar: [bagi("JKT", "OCTO", 100)] } });
+cek("hitung ulang mempertahankan pembagian", itBagi.pembagianBayar, [bagi("JKT", "OCTO", 100)]);
+cek("pembagian melebihi gaji diperingatkan", peringatanItem({ ...itBagi, pembagianBayar: [bagi("JKT", "OCTO", itBagi.bersih + 1)] }).some((x) => x.includes("Dibagi ke")), true);
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

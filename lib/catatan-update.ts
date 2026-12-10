@@ -31,6 +31,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     judul: "Tanggal lahir dan foto NPWP di data karyawan",
     poin: [
       {
+        teks: "Payroll bulanan → Ubah baris: bagian baru \"Dibagi ke\" untuk membayar gaji satu orang dari beberapa rekening atau membebankannya ke beberapa proyek (proyek, rekening, nominal). Sisanya dibayar dari rekening pembayar utama. Ringkasan per rekening ikut menghitungnya, ada ringkasan per proyek, dan Excel punya lembar Transfer.",
+        peran: GAJI_STAF,
+      },
+      {
         teks: "Rekening pembayar: pilihan OCTO ditambahkan (di Data karyawan, payroll mingguan, dan payroll bulanan).",
         peran: ["ADMIN", "OWNER", "FINANCE"],
       },

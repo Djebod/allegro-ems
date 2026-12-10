@@ -3,6 +3,7 @@
 import { ambilLogo, keDataUrl, rgb, unduh } from "@/lib/ekspor-rekap";
 import { teksPeriodeGaji } from "@/lib/periode-gaji";
 import { namaBulan } from "@/lib/rekap-kantor";
+import { jumlahPerBagian, rincianBayar } from "@/lib/payroll-bulanan";
 import type { ItemPayrollBulanan, PayrollBulanan } from "@/types";
 
 const TEAL = "19404F";
@@ -155,6 +156,34 @@ export async function eksporPayrollBulananExcel(opsi: {
     ws.getCell(ttd, kol as number).font = { size: 10, bold: true };
     ws.getCell(ttd + 4, kol as number).border = { top: { style: "thin" } };
   });
+
+  // Lembar kedua: daftar transfer per rekening/proyek, termasuk gaji yang
+  // dibagi ke beberapa rekening (Reinaldo, 10 Des 2026).
+  const wt = wb.addWorksheet("Transfer");
+  wt.columns = [{ width: 12 }, { width: 28 }, { width: 26 }, { width: 20 }, { width: 16 }];
+  const kepalaT = wt.addRow(["Kode", "Nama", "Proyek", "Rekening pembayar", "Nominal"]);
+  kepalaT.eachCell((sel) => {
+    sel.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 9 };
+    sel.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${TEAL}` } };
+  });
+  opsi.items.forEach((i) =>
+    rincianBayar(i).forEach((b) => {
+      const row = wt.addRow([i.employeeId, i.employeeName, b.proyekNama || "", b.rekening || "Belum dipilih", b.nominal]);
+      row.getCell(5).numFmt = "#,##0";
+    })
+  );
+  wt.addRow([]);
+  const ringkas = (judul: string, data: Record<string, number>) => {
+    const r = wt.addRow(["", judul]);
+    r.font = { bold: true };
+    Object.entries(data).forEach(([k, v]) => {
+      const row = wt.addRow(["", "", "", k, v]);
+      row.getCell(5).numFmt = "#,##0";
+    });
+    wt.addRow([]);
+  };
+  ringkas("Jumlah per rekening", jumlahPerBagian(opsi.items, "rekening"));
+  ringkas("Jumlah per proyek", jumlahPerBagian(opsi.items, "proyek"));
 
   const isi = await wb.xlsx.writeBuffer();
   unduh(

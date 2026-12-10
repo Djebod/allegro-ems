@@ -1,7 +1,7 @@
 import { tanggalPembagiUpah } from "@/lib/periode-gaji";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import { hariLibur, tarifLemburPerJam } from "@/lib/lembur";
-import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, CaraTunjangan, JenisTunjangan, StatusPayroll, TipeHitungGaji } from "@/types";
+import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, CaraTunjangan, JenisTunjangan, PembagianBayar, StatusPayroll, TipeHitungGaji } from "@/types";
 
 /**
  * PAYROLL BULANAN STAF KANTOR - perhitungan murni.
@@ -130,9 +130,75 @@ export const KOLOM_MANUAL = [
   "potonganBpjsKesehatan",
   "potonganBpjsKetenagakerjaan",
   "rekeningPembayar",
+  "pembagianBayar",
   "catatan",
   "izinSetengahHari",
 ] as const;
+
+/** Paling banyak berapa bagian per orang; dijaga juga di rules. */
+export const MAKS_PEMBAGIAN_BAYAR = 10;
+
+/** Bagian pembayaran yang sudah dirapikan: nominal bulat, isian kosong dibuang. */
+export function rapikanPembagian(daftar: PembagianBayar[] | undefined): PembagianBayar[] {
+  return (daftar || [])
+    .map((b) => ({
+      proyekId: b.proyekId || "",
+      proyekNama: b.proyekNama || "",
+      rekening: b.rekening || "",
+      nominal: Math.round(Number(b.nominal) || 0),
+    }))
+    .filter((b) => b.nominal !== 0 || b.rekening || b.proyekId);
+}
+
+/** Alasan pembagian belum bisa disimpan; kosong = boleh. */
+export function periksaPembagian(daftar: PembagianBayar[], bersih: number): string[] {
+  const salah: string[] = [];
+  if (daftar.length > MAKS_PEMBAGIAN_BAYAR) salah.push(`Paling banyak ${MAKS_PEMBAGIAN_BAYAR} bagian.`);
+  daftar.forEach((b, n) => {
+    if (!b.rekening) salah.push(`Bagian ${n + 1}: rekening belum dipilih.`);
+    if (!(b.nominal > 0)) salah.push(`Bagian ${n + 1}: nominal harus lebih dari nol.`);
+  });
+  const total = daftar.reduce((t, b) => t + Math.max(0, b.nominal), 0);
+  if (total > Math.max(0, bersih)) salah.push("Jumlah pembagian melebihi gaji yang diterima.");
+  return salah;
+}
+
+/**
+ * Rincian transfer satu baris gaji: bagian-bagian yang diisi, lalu sisanya
+ * dari rekening pembayar utama. Bila pembagian melebihi gaji (mis. gaji
+ * turun setelah hitung ulang), bagian dipotong dari belakang supaya total
+ * transfer tidak pernah melebihi yang diterima.
+ */
+export function rincianBayar(
+  i: Pick<ItemPayrollBulanan, "bersih" | "rekeningPembayar" | "pembagianBayar">
+): PembagianBayar[] {
+  let sisa = Math.max(0, i.bersih || 0);
+  const hasil: PembagianBayar[] = [];
+  for (const b of rapikanPembagian(i.pembagianBayar)) {
+    const n = Math.min(sisa, Math.max(0, b.nominal));
+    if (n > 0) hasil.push({ ...b, nominal: n });
+    sisa -= n;
+  }
+  if (sisa > 0 || hasil.length === 0) {
+    hasil.push({ proyekId: "", proyekNama: "", rekening: i.rekeningPembayar || "", nominal: sisa });
+  }
+  return hasil;
+}
+
+/** Jumlah transfer per kunci (rekening atau proyek) untuk seluruh baris. */
+export function jumlahPerBagian(
+  items: Pick<ItemPayrollBulanan, "bersih" | "rekeningPembayar" | "pembagianBayar">[],
+  kunci: "rekening" | "proyek"
+): Record<string, number> {
+  const akum: Record<string, number> = {};
+  items.forEach((i) =>
+    rincianBayar(i).forEach((b) => {
+      const k = kunci === "rekening" ? b.rekening || "Belum dipilih" : b.proyekNama || b.proyekId || "Tanpa proyek";
+      akum[k] = (akum[k] || 0) + b.nominal;
+    })
+  );
+  return akum;
+}
 
 /**
  * Iuran BPJS seorang karyawan, dipisah (client A6, 10 Okt 2026). Kolom lama
@@ -533,6 +599,7 @@ export function susunItemBulanan(opsi: {
     potonganBpjsKesehatan,
     potonganBpjsKetenagakerjaan,
     rekeningPembayar: lama.rekeningPembayar ?? opsi.rekeningPembayar ?? "",
+    pembagianBayar: rapikanPembagian(lama.pembagianBayar),
     catatan: lama.catatan ?? "",
 
     kotor: 0,
@@ -558,6 +625,8 @@ export function peringatanItem(i: ItemBaru): string[] {
     p.push("Izin setengah hari diubah: tekan Hitung ulang supaya potongan dan uang rajin menyesuaikan");
   }
   if (i.bersih < 0) p.push("Potongan melebihi gaji");
+  const dibagi = rapikanPembagian(i.pembagianBayar).reduce((t, b) => t + b.nominal, 0);
+  if (dibagi > Math.max(0, i.bersih)) p.push("Pembagian rekening melebihi gaji yang diterima: periksa bagian Dibagi ke");
   if (i.capaiSp) p.push("Skor telat mencapai SP 1");
   if (i.tidakAbsenPulang > 0) p.push(`${i.tidakAbsenPulang} hari tidak absen pulang`);
   return p;

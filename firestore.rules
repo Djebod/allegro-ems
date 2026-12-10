@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 18 — ditulis 10 Des 2026 pukul 15.30 WIB
+//  VERSI RULES: 19 — ditulis 10 Des 2026 pukul 15.03 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v19 10 Des 2026 15.03  payroll bulanan: Finance/Owner boleh mengisi `pembagianBayar` (gaji satu staf dibagi ke beberapa rekening/proyek, daftar paling banyak 10) di baris payroll selama DRAFT/REVIEW (Reinaldo)
 //   v18 10 Des 2026 15.30  [ADMIN PROYEK] rekening perusahaan (apRekeningPerusahaan): Finance/Head Admin menambah sendiri, tidak bisa dihapus (dinonaktifkan); transfer yang ditandai DIBAYAR boleh mencatat rekening sumbernya, wajib rekening aktif yang jenisnya (PPN/Non-PPN) sama, lalu beku
 //   v17 10 Des 2026 14.10  NIK karyawan boleh dibetulkan Admin/Finance (kelolaKaryawan), kecuali NIK miliknya sendiri; kode karyawan tetap terkunci
 //   v16 10 Des 2026 11.52  payroll bulanan: Finance/Owner boleh mengisi `izinSetengahHari` (jumlah izin setengah hari yang dipotong, bilangan >= 0) di baris payroll selama DRAFT/REVIEW (jawaban Firda: potong 1/2 hari dan menggugurkan uang rajin; angkanya dipakai saat Hitung ulang)
@@ -1309,7 +1310,11 @@ service cloud.firestore {
              'tambahanLainKet', 'potonganLain', 'potonganLainKet', 'potonganBon',
              'potonganBpjs', 'potonganBpjsKesehatan', 'potonganBpjsKetenagakerjaan',
              'rekeningPembayar', 'catatan', 'kotor', 'totalPotongan', 'bersih', 'updatedAt',
-             'izinSetengahHari'])
+             'izinSetengahHari', 'pembagianBayar'])
+        // Gaji dibagi ke beberapa rekening/proyek (v19): daftar, paling banyak 10.
+        // Jumlahnya tidak melebihi gaji diperiksa aplikasi (rules tidak bisa menjumlah daftar).
+        && (request.resource.data.get('pembagianBayar', []) is list
+            && request.resource.data.get('pembagianBayar', []).size() <= 10)
         // Izin setengah hari yang dipotong (v16): hanya jumlah kejadian.
         && (request.resource.data.get('izinSetengahHari', 0) is number
             && request.resource.data.get('izinSetengahHari', 0) >= 0

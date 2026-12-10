@@ -412,7 +412,10 @@ async function segarkanTotal(bulan: string) {
 export async function ubahItemBulanan(item: ItemPayrollBulanan, ubahan: Partial<IsianManual>) {
   const baru = hitungAngka({ ...item, ...ubahan });
   const data: Record<string, unknown> = { updatedAt: serverTimestamp() };
-  KOLOM_MANUAL.forEach((k) => (data[k] = baru[k]));
+  // Firestore menolak undefined; baris lama bisa belum punya kolom baru.
+  KOLOM_MANUAL.forEach((k) => {
+    if (baru[k] !== undefined) data[k] = baru[k];
+  });
   data.kotor = baru.kotor;
   data.totalPotongan = baru.totalPotongan;
   data.bersih = baru.bersih;

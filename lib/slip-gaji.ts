@@ -58,7 +58,8 @@ export function keSlip(
   tambahan: TambahanSlip = {}
 ): DataSlip {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { id: _id, payrollId, createdAt: _c, updatedAt: _u, ...isi } = item;
+  // Pembagian rekening/proyek urusan internal Finance, tidak ikut ke slip karyawan.
+  const { id: _id, payrollId, createdAt: _c, updatedAt: _u, pembagianBayar: _b, ...isi } = item;
   const status = STATUS_KEPEGAWAIAN.find((s) => s.nilai === karyawan?.statusKepegawaian)?.label || "";
   return {
     ...isi,

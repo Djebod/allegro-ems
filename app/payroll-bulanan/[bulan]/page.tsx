@@ -17,6 +17,10 @@ import {
   SAMARAN_GAJI,
   bolehLihatGaji,
   hitungAngka,
+  jumlahPerBagian,
+  MAKS_PEMBAGIAN_BAYAR,
+  periksaPembagian,
+  rapikanPembagian,
   peringatanItem,
   warnaStatus,
   type IsianManual,
@@ -40,9 +44,9 @@ import { eksporPayrollBulananExcel, eksporPayrollBulananPdf } from "@/lib/ekspor
 import { namaBerkasSlip, pratinjauSlipPdf, unduhSlipPdf } from "@/lib/slip-gaji";
 import { ambilLemburDisetujui } from "@/lib/data-lembur";
 import { totalJamLemburDisetujui, totalJamMasukLiburDisetujui } from "@/lib/lembur";
-import { semuaKaryawan } from "@/lib/data";
+import { semuaKaryawan, semuaProyek } from "@/lib/data";
 import { BULAN_MULAI_CUT_OFF_GAJI, REKENING_PEMBAYAR } from "@/lib/constants";
-import type { ItemPayrollBulanan, PayrollBulanan, PengajuanLembur, SlipGaji, StatusPayroll } from "@/types";
+import type { ItemPayrollBulanan, PayrollBulanan, PembagianBayar, PengajuanLembur, Project, SlipGaji, StatusPayroll } from "@/types";
 
 const TOMBOL_MAJU: Record<StatusPayroll, string> = {
   DRAFT: "Ajukan untuk diperiksa",
@@ -96,6 +100,13 @@ function Isi({ bulan }: { bulan: string }) {
   const [ubah, setUbah] = useState<ItemPayrollBulanan | null>(null);
   const [isian, setIsian] = useState<IsianManual | null>(null);
   const [salahForm, setSalahForm] = useState<string | null>(null);
+  /** Proyek untuk pembagian gaji ke beberapa rekening/proyek. */
+  const [proyek, setProyek] = useState<Project[]>([]);
+  useEffect(() => {
+    semuaProyek()
+      .then((d) => setProyek(d.sort((a, b) => a.name.localeCompare(b.name, "id"))))
+      .catch(() => setProyek([]));
+  }, []);
   const [slipTerbit, setSlipTerbit] = useState<SlipGaji[]>([]);
 
   const sudahDibayar = p?.status === "PAID" || p?.status === "LOCKED";
@@ -243,6 +254,7 @@ function Isi({ bulan }: { bulan: string }) {
       potonganBpjsKesehatan: i.potonganBpjsKesehatan ?? 0,
       potonganBpjsKetenagakerjaan: i.potonganBpjsKetenagakerjaan ?? i.potonganBpjs ?? 0,
       rekeningPembayar: i.rekeningPembayar || "",
+      pembagianBayar: rapikanPembagian(i.pembagianBayar),
       catatan: i.catatan,
       izinSetengahHari: i.izinSetengahHari || 0,
     });
@@ -253,11 +265,16 @@ function Isi({ bulan }: { bulan: string }) {
 
   async function simpanUbah() {
     if (!ubah || !isian) return;
+    const bagian = rapikanPembagian(isian.pembagianBayar);
+    const bersihBaru = hitungAngka({ ...ubah, ...isian }).bersih;
+    const salahBagi = periksaPembagian(bagian, bersihBaru);
+    if (salahBagi.length) return setSalahForm(salahBagi.join(" "));
     setSibuk("simpan");
     setSalahForm(null);
     try {
       // Yang tidak dihitung lembur: kolom lembur selalu tersimpan nol, apa pun isinya.
-      await ubahItemBulanan(ubah, tanpaLembur.has(ubah.employeeId) ? { ...isian, lembur: 0 } : isian);
+      const kirim = { ...isian, pembagianBayar: bagian };
+      await ubahItemBulanan(ubah, tanpaLembur.has(ubah.employeeId) ? { ...kirim, lembur: 0 } : kirim);
       setPesan(`Rincian ${ubah.employeeName} tersimpan.`);
       setUbah(null);
     } catch {
@@ -279,6 +296,10 @@ function Isi({ bulan }: { bulan: string }) {
     );
 
   const set = (k: keyof IsianManual) => (v: string | number) => setIsian((x) => (x ? { ...x, [k]: v } : x));
+  const ubahBagian = (n: number, ubahan: Partial<PembagianBayar>) =>
+    setIsian((x) =>
+      x ? { ...x, pembagianBayar: (x.pembagianBayar || []).map((b, k) => (k === n ? { ...b, ...ubahan } : b)) } : x
+    );
 
   return (
     <>
@@ -440,20 +461,27 @@ function Isi({ bulan }: { bulan: string }) {
         {/* Rekening pembayar bisa berbeda tiap bulan (client A9, 10 Okt 2026): jumlah per rekening untuk transfer. */}
         {items.length > 0 && (
           <div className="mt-4 border-t border-line pt-3">
-            <p className="mb-1 text-[11px] text-muted">Diterima per rekening pembayar</p>
+            <p className="mb-1 text-[11px] text-muted">Diterima per rekening pembayar (termasuk gaji yang dibagi)</p>
             <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-              {Object.entries(
-                items.reduce<Record<string, number>>((akum, i) => {
-                  const k = i.rekeningPembayar || "Belum dipilih";
-                  akum[k] = (akum[k] || 0) + i.bersih;
-                  return akum;
-                }, {})
-              ).map(([rk, total]) => (
+              {Object.entries(jumlahPerBagian(items, "rekening")).map(([rk, total]) => (
                 <span key={rk} className={rk === "Belum dipilih" ? "text-bahaya" : "text-ink"}>
                   {rk}: <b>{bolehGaji && tampilGaji ? rupiahPenuh(total) : SAMARAN_GAJI}</b>
                 </span>
               ))}
             </div>
+            {/* Per proyek hanya berarti bila ada yang dibagi ke proyek (Reinaldo, 10 Des 2026). */}
+            {items.some((i) => (i.pembagianBayar || []).some((b) => b.proyekId)) && (
+              <>
+                <p className="mb-1 mt-3 text-[11px] text-muted">Diterima per proyek</p>
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                  {Object.entries(jumlahPerBagian(items, "proyek")).map(([pr, total]) => (
+                    <span key={pr} className="text-ink">
+                      {pr}: <b>{bolehGaji && tampilGaji ? rupiahPenuh(total) : SAMARAN_GAJI}</b>
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -802,6 +830,93 @@ function Isi({ bulan }: { bulan: string }) {
                     onChange={(e) => set("potonganLainKet")(e.target.value)} />
                 </Field>
               </div>
+            </div>
+
+            {/* Gaji bisa dibayar dari beberapa rekening/proyek (Reinaldo, 10 Des 2026). */}
+            <div className="rounded-lg border border-line p-3">
+              <p className="text-sm font-semibold text-ink">Dibagi ke</p>
+              <p className="mt-0.5 text-[11px] text-muted">
+                Isi bila gaji orang ini dibayar dari beberapa rekening atau dibebankan ke beberapa proyek. Sisanya dibayar
+                dari rekening pembayar di atas ({isian.rekeningPembayar || "belum dipilih"}).
+              </p>
+              {(isian.pembagianBayar || []).map((b, n) => (
+                <div key={n} className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                  <select
+                    className="input-dasar"
+                    disabled={!bisaUbah}
+                    value={b.proyekId}
+                    onChange={(e) => {
+                      const pr = proyek.find((x) => x.id === e.target.value);
+                      ubahBagian(n, { proyekId: e.target.value, proyekNama: pr ? pr.name : "" });
+                    }}
+                  >
+                    <option value="">- tanpa proyek -</option>
+                    {proyek.map((pr) => (
+                      <option key={pr.id} value={pr.id}>
+                        {pr.name} ({pr.code})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="input-dasar"
+                    disabled={!bisaUbah}
+                    value={b.rekening}
+                    onChange={(e) => ubahBagian(n, { rekening: e.target.value })}
+                  >
+                    <option value="">- rekening -</option>
+                    {REKENING_PEMBAYAR.map((rk) => (
+                      <option key={rk} value={rk}>
+                        {rk}
+                      </option>
+                    ))}
+                  </select>
+                  <IsianRupiah nilai={b.nominal} ubah={(v) => ubahBagian(n, { nominal: v })} mati={!bisaUbah} />
+                  {bisaUbah && (
+                    <button
+                      type="button"
+                      className="btn-ringan"
+                      onClick={() =>
+                        setIsian((x) =>
+                          x ? { ...x, pembagianBayar: (x.pembagianBayar || []).filter((_, k) => k !== n) } : x
+                        )
+                      }
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+              ))}
+              {bisaUbah && (isian.pembagianBayar || []).length < MAKS_PEMBAGIAN_BAYAR && (
+                <button
+                  type="button"
+                  className="btn-ringan mt-3"
+                  onClick={() =>
+                    setIsian((x) =>
+                      x
+                        ? {
+                            ...x,
+                            pembagianBayar: [
+                              ...(x.pembagianBayar || []),
+                              { proyekId: "", proyekNama: "", rekening: "", nominal: 0 },
+                            ],
+                          }
+                        : x
+                    )
+                  }
+                >
+                  + Tambah bagian
+                </button>
+              )}
+              {(isian.pembagianBayar || []).length > 0 && (() => {
+                const dibagi = (isian.pembagianBayar || []).reduce((t, b) => t + (b.nominal || 0), 0);
+                const sisa = pratinjau.bersih - dibagi;
+                return (
+                  <p className={`mt-2 text-[11px] ${sisa < 0 ? "font-semibold text-bahaya" : "text-muted"}`}>
+                    Dibagi {r(dibagi)} · sisa {r(Math.max(0, sisa))} dari {isian.rekeningPembayar || "rekening pembayar"}
+                    {sisa < 0 ? ` · melebihi gaji ${r(-sisa)}` : ""}
+                  </p>
+                );
+              })()}
             </div>
 
             <Field label="Catatan">

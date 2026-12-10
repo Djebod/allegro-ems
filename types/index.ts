@@ -1028,6 +1028,12 @@ export interface ItemPayrollBulanan {
    * disusun dan boleh diubah per periode (client A9, 10 Okt 2026).
    */
   rekeningPembayar?: string;
+  /**
+   * Gaji yang dibayar dari beberapa rekening/proyek (Reinaldo, 10 Des 2026).
+   * Diisi Finance per bulan; sisanya (bersih - jumlah pembagian) dibayar dari
+   * `rekeningPembayar`. Kosong = seluruhnya dari `rekeningPembayar`.
+   */
+  pembagianBayar?: PembagianBayar[];
   catatan: string;
 
   /* --- hasil hitung --- */
@@ -1037,6 +1043,15 @@ export interface ItemPayrollBulanan {
 
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+/** Satu bagian gaji yang dibayar dari rekening tertentu atas beban proyek tertentu. */
+export interface PembagianBayar {
+  /** Kode proyek; kosong = tanpa proyek (kantor). */
+  proyekId: string;
+  proyekNama: string;
+  rekening: string;
+  nominal: number;
 }
 
 /**
