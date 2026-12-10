@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 17 — ditulis 10 Des 2026 pukul 14.10 WIB
+//  VERSI RULES: 18 — ditulis 10 Des 2026 pukul 15.30 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v18 10 Des 2026 15.30  [ADMIN PROYEK] rekening perusahaan (apRekeningPerusahaan): Finance/Head Admin menambah sendiri, tidak bisa dihapus (dinonaktifkan); transfer yang ditandai DIBAYAR boleh mencatat rekening sumbernya, wajib rekening aktif yang jenisnya (PPN/Non-PPN) sama, lalu beku
 //   v17 10 Des 2026 14.10  NIK karyawan boleh dibetulkan Admin/Finance (kelolaKaryawan), kecuali NIK miliknya sendiri; kode karyawan tetap terkunci
 //   v16 10 Des 2026 11.52  payroll bulanan: Finance/Owner boleh mengisi `izinSetengahHari` (jumlah izin setengah hari yang dipotong, bilangan >= 0) di baris payroll selama DRAFT/REVIEW (jawaban Firda: potong 1/2 hari dan menggugurkan uang rajin; angkanya dipakai saat Hitung ulang)
 //   v15 10 Des 2026 02.58  [ADMIN PROYEK] PB sebagian (jawaban Reinaldo): status SEBAGIAN — Planner menerbitkan barang yang sudah disetujui lebih dulu (kode strip -1, -2 di `terbitan`, tidak bisa berkurang), barang bisa ditolak satu per satu, Purchasing boleh membuat PO dari PB SEBAGIAN (PB tetap SEBAGIAN sampai semua barang diputuskan)
@@ -2656,6 +2657,23 @@ service cloud.firestore {
         && tr.diajukanOleh != emailUser();
     }
 
+    /** Rekening perusahaan yang dipilih saat transfer DIBAYAR: ada, aktif,
+        jenisnya sama dengan transfer, dan salinan nomornya cocok. */
+    function rekeningSumberSah() {
+      let d = request.resource.data;
+      let jalur = /databases/$(database)/documents/apRekeningPerusahaan/$(d.rekeningPerusahaanId);
+      return d.rekeningPerusahaanId is string
+        && exists(jalur)
+        && get(jalur).data.get('aktif', true) == true
+        && get(jalur).data.jenis == d.get('rekeningJenis', 'NON_PPN')
+        && d.rekeningPerusahaan.nomor == get(jalur).data.nomor;
+    }
+    /** Rekening sumber tidak bisa diganti di luar langkah DIBAYAR. */
+    function rekeningSumberTetap() {
+      return request.resource.data.get('rekeningPerusahaanId', '') == resource.data.get('rekeningPerusahaanId', '')
+        && request.resource.data.get('rekeningPerusahaan', null) == resource.data.get('rekeningPerusahaan', null);
+    }
+
     match /apPaymentRequests/{transferId} {
       // Antrean transfer memuat rekening penerima. QS & Planner ikut membaca
       // karena laporan RAB vs realisasi menghitung pembayaran gaji.
@@ -2686,6 +2704,7 @@ service cloud.firestore {
           && (request.resource.data.status != 'DISETUJUI' || bolehSetujuiNominal(resource.data.nominal))
           && request.resource.data.nominal == resource.data.nominal
           && request.resource.data.penerima == resource.data.penerima
+          && rekeningSumberTetap()
           // Empat mata: yang mengajukan tidak boleh menyetujui sendiri.
           // Pengecualian: transfer yang otomatis lahir saat klaim ORANG LAIN
           // disetujui — pengajunya memang si penyetuju klaim.
@@ -2701,6 +2720,8 @@ service cloud.firestore {
           && request.resource.data.nominal == resource.data.nominal
           && request.resource.data.penerima == resource.data.penerima
           && fotoCloudinary(request.resource.data.buktiTfUrl)
+          // Rekening sumber (opsional selama daftar rekening perusahaan kosong).
+          && (request.resource.data.get('rekeningPerusahaanId', '') == '' || rekeningSumberSah())
         ) || (
           // Pencocokan dengan mutasi giro.
           kasir()
@@ -2708,6 +2729,7 @@ service cloud.firestore {
           && request.resource.data.status in ['TERCOCOK','SELISIH']
           && request.resource.data.nominal == resource.data.nominal
           && request.resource.data.penerima == resource.data.penerima
+          && rekeningSumberTetap()
         ));
 
       allow delete: if false;
@@ -2715,6 +2737,29 @@ service cloud.firestore {
 
 
     // ---------- [ADMIN PROYEK] Fase 3: mutasi giro, faktur pajak, refund ----------
+
+    // ---------- apRekeningPerusahaan (rekening perusahaan / sumber dana, v18) ----------
+    function rekeningPerusahaanDataSah() {
+      let d = request.resource.data;
+      return d.bank is string && d.bank.size() > 0
+        && d.nomor is string && d.nomor.matches('^[0-9]{5,20}$')
+        && d.atasNama is string && d.atasNama.size() > 0
+        && d.jenis in ['PPN', 'NON_PPN']
+        && d.aktif is bool;
+    }
+
+    match /apRekeningPerusahaan/{rekeningId} {
+      // Dibaca yang menandai transfer dibayar + Direksi (lihat "rekening.lihat").
+      allow read: if atasanProyek() || berperanProyek(['ADMIN_DATA']);
+      // Dikelola Finance (Admin Data), Head Admin, Super Admin = kasir().
+      allow create: if kasir() && rekeningPerusahaanDataSah()
+        && request.resource.data.aktif == true
+        && request.resource.data.dibuatOleh == emailUser();
+      allow update: if kasir() && rekeningPerusahaanDataSah()
+        && request.resource.data.get('dibuatOleh', '') == resource.data.get('dibuatOleh', '');
+      // Riwayat transfer menunjuk ke rekening ini: tidak dihapus, cukup dinonaktifkan.
+      allow delete: if false;
+    }
 
     // ---------- apBankMutations (mutasi rekening giro) ----------
     match /apBankMutations/{mutasiId} {
