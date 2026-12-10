@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 14 — ditulis 10 Des 2026 pukul 02.31 WIB
+//  VERSI RULES: 15 — ditulis 10 Des 2026 pukul 02.58 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v15 10 Des 2026 02.58  [ADMIN PROYEK] PB sebagian (jawaban Reinaldo): status SEBAGIAN — Planner menerbitkan barang yang sudah disetujui lebih dulu (kode strip -1, -2 di `terbitan`, tidak bisa berkurang), barang bisa ditolak satu per satu, Purchasing boleh membuat PO dari PB SEBAGIAN (PB tetap SEBAGIAN sampai semua barang diputuskan)
 //   v14 10 Des 2026 02.31  [ADMIN PROYEK] pengadaan hasil rapat Des 2026: PIC/Mandor hanya membaca PB miliknya sendiri; permintaan foto barang PB (Purchasing meminta, Planner melampirkan, daftar tidak bisa berkurang); PO tanpa nilai hanya untuk toko kontra bon (skemaBayar KONTRA); nota wajib bernilai; harga PO direvisi sesuai nota lewat status MENUNGGU_REVISI — diusulkan Purchasing, diputuskan Head Admin/Direksi (sementara tanpa batas nominal Direksi)
 //   v13 8 Des 2026 17.30  [ADMIN PROYEK] section RAB: beberapa RAB per proyek (bagianId), upload Excel pengganti per section (IMPOR_ULANG) & section baru lahir MENUNGGU + alasan, disetujui Direksi/Head Admin yang bukan pengunggahnya; Planner boleh upload RAB (menulis angka hanya untuk ajuannya sendiri, tetap tidak bisa membaca apRabHarga); apRabBagian (judul, ditagih/tidak + ajuan & keputusan oleh orang lain) & apRabBagianLog (tambah-saja); versi RAB hanya bisa dihidupkan lewat persetujuan
 //   v12 5 Des 2026 09.42  arahan Ko Freddy: Finance (Firda) memutuskan lembur; batas kewenangan (pengaturanKewenangan/batas: hari cuti & jam lembur) — di atasnya hanya Owner yang menyetujui, pengelola bisa meneruskan ke Owner; tidak ada yang bisa memutuskan cuti/lembur miliknya sendiri; logKewenangan
@@ -2374,10 +2375,22 @@ service cloud.firestore {
         && (
           (
             (superProyek() || berperanProyek(['SUPER_ADMIN','HEAD_ADMIN','PLANNER']))
-            && resource.data.status == 'DIAJUKAN'
-            && request.resource.data.status in ['DIAJUKAN','DIVERIFIKASI','DITOLAK']
+            // PB sebagian (v15): barang yang sudah disetujui boleh terbit lebih dulu
+            // (status SEBAGIAN, kode strip -1, -2 dicatat di `terbitan`). Dari SEBAGIAN,
+            // PB tidak bisa lagi ditolak utuh; setelah semua barang diputuskan statusnya
+            // mengikuti sisa pesanan (DIVERIFIKASI / DIPROSES / SELESAI).
+            && (
+              (resource.data.status == 'DIAJUKAN'
+                && request.resource.data.status in ['DIAJUKAN','SEBAGIAN','DIVERIFIKASI','DITOLAK'])
+              || (resource.data.status == 'SEBAGIAN'
+                && request.resource.data.status in ['SEBAGIAN','DIVERIFIKASI','DIPROSES','SELESAI'])
+            )
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['plannerBreakdown','status','verifikasiOleh','verifikasiPada','catatanVerifikasi','riwayat'])
+                 .hasOnly(['plannerBreakdown','terbitan','status','verifikasiOleh','verifikasiPada','catatanVerifikasi','riwayat'])
+            // Catatan terbitan tidak pernah berkurang.
+            && request.resource.data.get('terbitan', []) is list
+            && request.resource.data.get('terbitan', []).size() >= resource.data.get('terbitan', []).size()
+            // Purchasing mencadangkan sisa lewat volumeTerpesan; Planner tidak menyentuhnya.
             && (request.resource.data.status == 'DITOLAK'
                 || (request.resource.data.plannerBreakdown is list
                     && request.resource.data.plannerBreakdown.size() == resource.data.items.size()))
@@ -2396,13 +2409,15 @@ service cloud.firestore {
             && (
               (resource.data.status == 'DIVERIFIKASI' && request.resource.data.status in ['DIPROSES','SELESAI'])
               || (resource.data.status == 'DIPROSES' && request.resource.data.status in ['DIPROSES','SELESAI'])
+              // PB terbit sebagian tetap SEBAGIAN selama Planner belum memutuskan semua barang (v15).
+              || (resource.data.status == 'SEBAGIAN' && request.resource.data.status == 'SEBAGIAN')
             )
           ) || (
             // Permintaan foto (v14): Purchasing meminta foto barang yang kurang jelas,
             // Planner melampirkannya. Hanya kolom permintaanFoto yang berubah dan
             // daftarnya tidak pernah berkurang (permintaan tidak bisa dihapus).
             (purchasing() || berperanProyek(['PLANNER']))
-            && resource.data.status in ['DIAJUKAN','DIVERIFIKASI','DIPROSES']
+            && resource.data.status in ['DIAJUKAN','SEBAGIAN','DIVERIFIKASI','DIPROSES']
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permintaanFoto'])
             && request.resource.data.permintaanFoto is list
             && request.resource.data.permintaanFoto.size() >= resource.data.get('permintaanFoto', []).size()
@@ -2431,10 +2446,10 @@ service cloud.firestore {
         && request.resource.data.pbIds.hasAny([request.resource.data.pbId])
         // PO dan pencatatan sisa PB wajib berada dalam transaksi yang sama.
         && get(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.projectCode == request.resource.data.projectCode
-        && get(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.status in ['DIVERIFIKASI','DIPROSES']
+        && get(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.status in ['DIVERIFIKASI','DIPROSES','SEBAGIAN']
         && getAfter(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.poTransaksiId == poId
         && getAfter(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.volumeTerpesan != get(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.get('volumeTerpesan', {})
-        && getAfter(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.status in ['DIPROSES','SELESAI']
+        && getAfter(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.status in ['DIPROSES','SELESAI','SEBAGIAN']
         && request.resource.data.subtotal is number
         // PO tanpa nilai (harga menyusul di nota) hanya untuk toko kontra bon / tempo (v14).
         && (request.resource.data.subtotal > 0
