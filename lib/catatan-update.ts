@@ -31,6 +31,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     judul: "Tanggal lahir dan foto NPWP di data karyawan",
     poin: [
       {
+        teks: "Rekening pembayar: pilihan OCTO ditambahkan (di Data karyawan, payroll mingguan, dan payroll bulanan).",
+        peran: ["ADMIN", "OWNER", "FINANCE"],
+      },
+      {
         teks: "Kelola cuti: tiap pengajuan cuti tahunan dan sakit kini menampilkan cuti yang sudah diambil, sisa cuti, dan sisa bila disetujui (merah bila tidak cukup). Di jendela Putuskan tampil jatah, sudah diambil, dan sisa.",
         peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
       },

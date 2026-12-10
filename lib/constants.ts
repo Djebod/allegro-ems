@@ -131,6 +131,7 @@ export const REKENING_PEMBAYAR = [
   "ALLEGRO BANDUNG",
   "ALLEGRO JAKARTA",
   "ALPHA",
+  "OCTO",
 ];
 
 /** Status PTKP untuk laporan pajak. */
