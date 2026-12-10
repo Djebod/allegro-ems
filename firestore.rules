@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 16 — ditulis 10 Des 2026 pukul 11.52 WIB
+//  VERSI RULES: 17 — ditulis 10 Des 2026 pukul 14.10 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v17 10 Des 2026 14.10  NIK karyawan boleh dibetulkan Admin/Finance (kelolaKaryawan), kecuali NIK miliknya sendiri; kode karyawan tetap terkunci
 //   v16 10 Des 2026 11.52  payroll bulanan: Finance/Owner boleh mengisi `izinSetengahHari` (jumlah izin setengah hari yang dipotong, bilangan >= 0) di baris payroll selama DRAFT/REVIEW (jawaban Firda: potong 1/2 hari dan menggugurkan uang rajin; angkanya dipakai saat Hitung ulang)
 //   v15 10 Des 2026 02.58  [ADMIN PROYEK] PB sebagian (jawaban Reinaldo): status SEBAGIAN — Planner menerbitkan barang yang sudah disetujui lebih dulu (kode strip -1, -2 di `terbitan`, tidak bisa berkurang), barang bisa ditolak satu per satu, Purchasing boleh membuat PO dari PB SEBAGIAN (PB tetap SEBAGIAN sampai semua barang diputuskan)
 //   v14 10 Des 2026 02.31  [ADMIN PROYEK] pengadaan hasil rapat Des 2026: PIC/Mandor hanya membaca PB miliknya sendiri; permintaan foto barang PB (Purchasing meminta, Planner melampirkan, daftar tidak bisa berkurang); PO tanpa nilai hanya untuk toko kontra bon (skemaBayar KONTRA); nota wajib bernilai; harga PO direvisi sesuai nota lewat status MENUNGGU_REVISI — diusulkan Purchasing, diputuskan Head Admin/Direksi (sementara tanpa batas nominal Direksi)
@@ -511,7 +512,10 @@ service cloud.firestore {
 
       allow update: if (kelolaKaryawan() || isHR()) && karyawanSah()
         && request.resource.data.employeeCode == resource.data.employeeCode
-        && request.resource.data.nik == resource.data.nik
+        // NIK boleh dibetulkan Admin/Finance, bukan miliknya sendiri (v17, 10 Des 2026).
+        // Formatnya 16 angka dijaga karyawanSah().
+        && (request.resource.data.nik == resource.data.nik
+            || (kelolaKaryawan() && employeeId != karyawanSaya()))
         // Nominal iuran BPJS hanya Finance (5 Des 2026); Admin/HR tidak.
         && (isFinance()
             || !request.resource.data.diff(resource.data).affectedKeys().hasAny(fieldIuranBpjs()))

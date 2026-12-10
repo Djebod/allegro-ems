@@ -31,6 +31,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     judul: "Tanggal lahir dan foto NPWP di data karyawan",
     poin: [
       {
+        teks: "Detail karyawan → Ubah data: NIK kini bisa dibetulkan oleh Admin dan Finance (kecuali NIK miliknya sendiri). Sistem menolak NIK yang bukan 16 angka atau sudah dipakai orang lain, dan NIK lama tetap tercatat.",
+        peran: ["ADMIN", "FINANCE"],
+      },
+      {
         teks: "Data karyawan: ada isian Tanggal lahir saat menambah karyawan dan di Ubah data. Di halaman detail tampil tanggal lahir beserta umurnya.",
         peran: ["ADMIN", "HR", "OWNER", "FINANCE"],
       },

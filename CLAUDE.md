@@ -195,7 +195,7 @@ Contoh yang sudah ditegakkan di server: penilaian SP "tidak valid" wajib beralas
 
 ### 6.5 Yang tidak bisa diubah setelah tersimpan
 
-- **Kode karyawan** dan **NIK** — penanda tetap yang dipakai seluruh catatan
+- **Kode karyawan** — penanda tetap yang dipakai seluruh catatan. **NIK boleh dibetulkan** Admin/Finance (Bang Syam, 10 Des 2026; rules v17), bukan NIK miliknya sendiri: `ubahNikKaryawan()` di `lib/data.ts` mengecek 16 angka dan tidak dobel, NIK lama disimpan di `nikSebelumnya`. Impor Excel tetap tidak mengubah NIK
 - Kode proyek dan kode section
 - Jam kerja dan tarif pada baris payroll
 - Isi surat peringatan (uraian, tingkat, tanggal)

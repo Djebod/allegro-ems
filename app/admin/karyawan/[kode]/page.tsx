@@ -25,6 +25,7 @@ import {
   simpanKtp,
   tugaskanKaryawan,
   ubahKaryawan,
+  ubahNikKaryawan,
 } from "@/lib/data";
 import { useAuth } from "@/lib/auth";
 import { posisiLapangan } from "@/lib/karyawan";
@@ -91,6 +92,8 @@ function Isi({ kode }: { kode: string }) {
   const bolehBpjs = profile?.role === "FINANCE";
   /** Data karyawan milik yang sedang login: data pribadinya harus lewat ajuan. */
   const dataSendiri = !!profile?.employeeId && profile.employeeId === kode;
+  /** NIK dibetulkan pengelola data karyawan (Admin/Finance), bukan miliknya sendiri. */
+  const bolehNik = (profile?.role === "ADMIN" || profile?.role === "FINANCE") && !dataSendiri;
   const [bukaTarif, setBukaTarif] = useState(false);
   const [bukaTugas, setBukaTugas] = useState(false);
   const [salah, setSalah] = useState<string | null>(null);
@@ -281,6 +284,7 @@ function Isi({ kode }: { kode: string }) {
             </h2>
             <p className="mt-1 text-sm text-muted">
               NIK {karyawan.nik}
+              {karyawan.nikSebelumnya ? ` (dibetulkan dari ${karyawan.nikSebelumnya})` : ""}
               {karyawan.phone ? ` · ${karyawan.phone}` : ""}
             </p>
             </div>
@@ -638,9 +642,28 @@ function Isi({ kode }: { kode: string }) {
           {salah && <Pesan jenis="gagal" isi={salah} />}
 
           <p className="text-xs text-muted">
-            Kode karyawan dan NIK tidak bisa diubah — keduanya penanda tetap yang dipakai seluruh
-            catatan absensi dan payroll.
+            Kode karyawan tidak bisa diubah — penanda tetap yang dipakai seluruh catatan absensi dan
+            payroll.
           </p>
+
+          <Field
+            label="NIK"
+            wajib
+            bantuan={
+              bolehNik
+                ? "16 angka sesuai KTP. NIK lama tetap dicatat sebagai jejak."
+                : "Hanya Admin atau Finance yang bisa membetulkan NIK, dan bukan NIK miliknya sendiri."
+            }
+          >
+            <input
+              className="input-dasar"
+              inputMode="numeric"
+              maxLength={16}
+              disabled={!bolehNik}
+              value={uData.nik || ""}
+              onChange={(e) => setUData({ ...uData, nik: e.target.value.replace(/\D/g, "") })}
+            />
+          </Field>
 
           <Field label="Nama lengkap" wajib>
             <input
@@ -997,8 +1020,14 @@ function Isi({ kode }: { kode: string }) {
             onClick={async () => {
               setSalah(null);
               if (!uData.name?.trim()) return setSalah("Nama wajib diisi.");
+              const nikBerubah = bolehNik && (uData.nik || "") !== (karyawan?.nik || "");
+              if (nikBerubah && !/^\d{16}$/.test(uData.nik || "")) return setSalah("NIK harus 16 angka.");
               setMenyimpan(true);
               try {
+                // NIK lebih dulu: kalau ternyata dobel, data lain belum tersentuh.
+                if (nikBerubah) {
+                  await ubahNikKaryawan(kode, uData.nik || "", karyawan?.nik || "", profile?.email || "");
+                }
                 await ubahKaryawan(kode, {
                   name: uData.name.trim(),
                   // Data pribadi milik SENDIRI tidak diubah dari sini: wajib lewat

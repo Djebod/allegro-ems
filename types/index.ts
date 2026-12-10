@@ -90,6 +90,9 @@ export interface Employee {
   id: string;
   employeeCode: string;
   nik: string;
+  /** Jejak koreksi NIK terakhir (10 Des 2026). */
+  nikSebelumnya?: string;
+  nikDiubahOleh?: string;
   name: string;
   nickname?: string;
   position: Position;

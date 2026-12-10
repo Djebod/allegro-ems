@@ -185,6 +185,30 @@ export async function ubahKaryawan(id: string, data: Partial<Employee>) {
   await updateDoc(doc(dbClient(), "employees", id), { ...terisi, updatedAt: serverTimestamp() });
 }
 
+/**
+ * NIK boleh dibetulkan Admin/Finance (10 Des 2026, Bang Syam): banyak karyawan
+ * didaftarkan dengan NIK sementara. Catatan absensi dan payroll memakai kode
+ * karyawan, bukan NIK, jadi tidak ada yang putus. NIK lama disimpan di
+ * `nikSebelumnya` sebagai jejak.
+ */
+export async function ubahNikKaryawan(id: string, nikBaru: string, nikLama: string, oleh: string) {
+  const nik = nikBaru.replace(/\D/g, "");
+  if (!/^\d{16}$/.test(nik)) throw new Error("NIK harus 16 angka.");
+  if (nik === nikLama) return;
+  const nikSama = await getDocs(
+    query(collection(dbClient(), "employees"), where("nik", "==", nik))
+  );
+  const lain = nikSama.docs.find((d) => d.id !== id);
+  if (lain) throw new Error(`NIK ini sudah terdaftar atas nama ${lain.data().name}.`);
+  await updateDoc(doc(dbClient(), "employees", id), {
+    nik,
+    nikSebelumnya: nikLama,
+    nikDiubahOleh: oleh,
+    nikDiubahPada: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
 /** Dipakai hanya untuk membatalkan salah input di hari yang sama. */
 export async function hapusKaryawan(id: string) {
   await deleteDoc(doc(dbClient(), "employees", id));
