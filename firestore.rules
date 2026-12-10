@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 21 — ditulis 10 Des 2026 pukul 15.32 WIB
+//  VERSI RULES: 22 — ditulis 10 Des 2026 pukul 16.35 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v22 10 Des 2026 16.35  bypass Owner/direksi: cuti milik Owner sendiri (mis. Ko Freddy) boleh langsung DISETUJUI tanpa diketahui atasan / diperiksa Finance, wajib bertanda bypassOwner, diputuskanPada = jam server (leaveRequests)
 //   v21 10 Des 2026 15.32  cuti & izin: alur diketahui atasan -> diperiksa Finance (diperiksaOleh, HR/Admin cadangan, sekali) -> disetujui HANYA Owner (diputuskanPada = jam server); tahap tidak bisa diisi saat mengajukan; menolak boleh selama menunggu; Owner boleh membatalkan cuti yang sudah disetujui paling lama 48 jam sesudah disetujui; batas kewenangan cuti tidak dipakai lagi (Bang Syam)
 //   v20 10 Des 2026 15.15  cuti sakit: surat dokter boleh menyusul oleh pemiliknya sampai akhir hari tanggalSelesai + 4 (masuk kembali + 3 hari, suratSakitMasihBoleh); Finance/HR boleh menandai surat sakit diterima (suratDiterimaOleh/Pada), bukan miliknya sendiri (jawaban Firda)
 //   v19 10 Des 2026 15.03  payroll bulanan: Finance/Owner boleh mengisi `pembagianBayar` (gaji satu staf dibagi ke beberapa rekening/proyek, daftar paling banyak 10) di baris payroll selama DRAFT/REVIEW (Reinaldo)
@@ -1612,6 +1613,20 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['status', 'catatanKeputusan', 'dibatalkanOleh', 'dibatalkanPada',
                            'saldoDipotong', 'updatedAt'])
+          ) || (
+            // Bypass Owner/direksi (v22, Bang Syam 10 Des 2026): cuti milik
+            // Owner sendiri (mis. Ko Freddy) langsung disetujui tanpa menunggu
+            // atasan maupun Finance. Wajib bertanda bypassOwner supaya jejaknya terbaca.
+            isOwner()
+            && resource.data.employeeId == karyawanSaya()
+            && resource.data.status == 'DIAJUKAN'
+            && request.resource.data.status == 'DISETUJUI'
+            && request.resource.data.bypassOwner == true
+            && request.resource.data.diputuskanPada == request.time
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'catatanKeputusan', 'diputuskanOleh', 'diputuskanPada',
+                           'saldoDipotong', 'diketahuiOleh', 'diketahuiPada',
+                           'diperiksaOleh', 'diperiksaPada', 'bypassOwner', 'updatedAt'])
           ) || (
             teruskanSah()
           ) || (

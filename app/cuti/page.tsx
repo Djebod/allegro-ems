@@ -19,6 +19,7 @@ import {
   pantauCutiBawahan,
   pantauPengajuan,
   pengajuanBeririsan,
+  putuskanPengajuan,
   susulkanSuratSakit,
 } from "@/lib/data-cuti";
 import {
@@ -201,7 +202,7 @@ function Isi() {
           ? ` (lebih dari ${BATAS_IZIN_JAM} jam, dihitung setengah hari kerja)`
           : "";
 
-      await ajukanCuti({
+      const isiPengajuan: Omit<PengajuanCuti, "id" | "createdAt" | "updatedAt"> = {
         employeeId,
         employeeName: karyawan.name,
         divisi: karyawan.divisi || "",
@@ -223,7 +224,26 @@ function Isi() {
         diputuskanOleh: null,
         catatanKeputusan: "",
         saldoDipotong: false,
-      });
+      };
+      const idBaru = await ajukanCuti(isiPengajuan);
+
+      // Bypass Owner/direksi (10 Des 2026, rules v22): cuti Owner sendiri
+      // (mis. Ko Freddy) langsung disetujui, tidak menunggu atasan maupun Finance.
+      const owner = profile?.role === "OWNER";
+      let gagalBypass = false;
+      if (owner) {
+        try {
+          await putuskanPengajuan({
+            pengajuan: { ...isiPengajuan, id: idBaru } as PengajuanCuti,
+            status: "DISETUJUI",
+            catatan: "Disetujui otomatis — level Owner/direksi (bypass)",
+            oleh: profile?.email || "",
+            bypassOwner: true,
+          });
+        } catch {
+          gagalBypass = true;
+        }
+      }
 
       setBuka(false);
       setAlasan("");
@@ -231,7 +251,11 @@ function Isi() {
       setMendesak(false);
       setPeringatan(hasil.peringatan);
       setPesan(
-        hasil.peringatan.length > 0
+        owner && !gagalBypass
+          ? "Pengajuan tersimpan dan langsung DISETUJUI (level Owner/direksi)."
+          : owner
+          ? "Pengajuan terkirim, tapi persetujuan otomatis gagal. Pastikan Firestore rules v22 sudah di-Publish, lalu setujui dari Kelola Cuti."
+          : hasil.peringatan.length > 0
           ? "Pengajuan terkirim, dengan catatan yang perlu diperhatikan pemberi persetujuan."
           : "Pengajuan terkirim dan menunggu persetujuan."
       );

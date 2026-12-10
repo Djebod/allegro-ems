@@ -142,6 +142,8 @@ function Isi() {
   const isOwner = profile?.role === "OWNER";
   const milikSendiri = (p: PengajuanCuti) => !!profile?.employeeId && p.employeeId === profile.employeeId;
   const sendiriPutus = !!putus && milikSendiri(putus);
+  // Kecuali Owner/direksi (10 Des 2026, rules v22): boleh menyetujui cutinya sendiri (bypass).
+  const ownerSendiri = sendiriPutus && isOwner;
   const tahapPutus = putus ? tahapCuti(putus) : "SELESAI";
   const [catatanPeriksa, setCatatanPeriksa] = useState("");
 
@@ -201,6 +203,7 @@ function Isi() {
         status,
         catatan: catatan.trim(),
         oleh: profile?.email || "",
+        bypassOwner: ownerSendiri && status === "DISETUJUI",
       });
       setPutus(null);
       setCatatan("");
@@ -602,8 +605,11 @@ function Isi() {
               </ol>
             </div>
 
-            {sendiriPutus && (
+            {sendiriPutus && !ownerSendiri && (
               <Pesan jenis="gagal" isi="Ini pengajuan Anda sendiri. Tidak bisa diperiksa atau diputuskan sendiri." />
+            )}
+            {ownerSendiri && (
+              <Pesan jenis="berhasil" isi="Ini cuti Anda sendiri. Sebagai Owner/direksi Anda bisa langsung menyetujuinya tanpa menunggu atasan atau Finance (tercatat sebagai bypass)." />
             )}
 
             {/* Tahap 2: Finance memeriksa lalu meneruskan ke Ko Freddy. */}
@@ -633,7 +639,7 @@ function Isi() {
             {!isOwner && tahapPutus === "OWNER" && (
               <p className="text-xs text-muted">Sudah diteruskan, menunggu keputusan Ko Freddy. Anda masih bisa menolak bila perlu.</p>
             )}
-            {isOwner && tahapPutus !== "OWNER" && (
+            {isOwner && !ownerSendiri && tahapPutus !== "OWNER" && (
               <p className="rounded-lg border border-kuning-500 bg-kuning-400/20 px-3 py-2 text-xs text-allegro-800">
                 Belum diperiksa Finance, jadi belum bisa disetujui. Menolak tetap bisa.
               </p>
@@ -652,7 +658,7 @@ function Isi() {
               {isOwner && (
                 <button
                   className="btn-utama flex-1"
-                  disabled={sibuk || tahapPutus !== "OWNER" || sendiriPutus}
+                  disabled={sibuk || (ownerSendiri ? false : tahapPutus !== "OWNER" || sendiriPutus)}
                   onClick={() => simpanKeputusan("DISETUJUI")}
                 >
                   Setujui

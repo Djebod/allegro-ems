@@ -334,19 +334,25 @@ export async function putuskanPengajuan(opsi: {
   oleh: string;
   /** HR/Admin sebagai cadangan menandai "diketahui" sekaligus saat menyetujui. */
   tandaiDiketahuiJuga?: boolean;
+  /**
+   * Bypass Owner/direksi (10 Des 2026, rules v22): Owner menyetujui cutinya
+   * sendiri tanpa menunggu atasan / Finance. Ditegakkan rules (bypassOwner == true).
+   */
+  bypassOwner?: boolean;
 }) {
   const db = dbClient();
   const aturan = JENIS_CUTI[opsi.pengajuan.jenis];
   const tahun = Number(opsi.pengajuan.tanggalMulai.slice(0, 4));
+  const bypass = !!opsi.bypassOwner && opsi.status === "DISETUJUI";
 
   // Dua tahap (client C3, 10 Okt 2026): tidak bisa disetujui sebelum
   // diketahui atasan langsung. Ditegakkan juga di Security Rules.
   const sudahDiketahui = !!opsi.pengajuan.diketahuiOleh || !!opsi.tandaiDiketahuiJuga;
-  if (opsi.status === "DISETUJUI" && !sudahDiketahui) {
+  if (opsi.status === "DISETUJUI" && !sudahDiketahui && !bypass) {
     throw new Error("Pengajuan belum ditandai diketahui oleh atasan langsung. Minta atasannya menandai dulu dari menu Cuti dan izin.");
   }
   // Tahap periksa Finance sebelum Owner menyetujui (10 Des 2026).
-  if (opsi.status === "DISETUJUI" && !opsi.pengajuan.diperiksaOleh) {
+  if (opsi.status === "DISETUJUI" && !opsi.pengajuan.diperiksaOleh && !bypass) {
     throw new Error("Pengajuan belum diperiksa Finance. Persetujuan Ko Freddy dilakukan sesudah diperiksa.");
   }
 
@@ -383,9 +389,13 @@ export async function putuskanPengajuan(opsi: {
     diputuskanPada: serverTimestamp(),
     saldoDipotong,
     updatedAt: serverTimestamp(),
-    ...(opsi.tandaiDiketahuiJuga && !opsi.pengajuan.diketahuiOleh
+    ...((opsi.tandaiDiketahuiJuga || bypass) && !opsi.pengajuan.diketahuiOleh
       ? { diketahuiOleh: opsi.oleh, diketahuiPada: serverTimestamp() }
       : {}),
+    ...(bypass && !opsi.pengajuan.diperiksaOleh
+      ? { diperiksaOleh: opsi.oleh, diperiksaPada: serverTimestamp() }
+      : {}),
+    ...(bypass ? { bypassOwner: true } : {}),
   });
   await batch.commit();
 }

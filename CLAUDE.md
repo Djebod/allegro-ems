@@ -191,7 +191,7 @@ Validasi/koreksi absensi lapangan, koreksi jam absen kantor, dan keputusan absen
 
 Menyembunyikan tombol itu kerapian, bukan keamanan. Setiap aturan yang penting harus ada padanannya di `firestore.rules`.
 
-Contoh yang sudah ditegakkan di server: penilaian SP "tidak valid" wajib beralasan dan berlampiran; pengajuan cuti selalu lahir berstatus DIAJUKAN sehingga tidak ada yang bisa menyetujui cutinya sendiri; jam dan tarif di payroll tidak bisa diketik ulang.
+Contoh yang sudah ditegakkan di server: penilaian SP "tidak valid" wajib beralasan dan berlampiran; pengajuan cuti selalu lahir berstatus DIAJUKAN sehingga tidak ada yang bisa menyetujui cutinya sendiri — kecuali peran OWNER (bypass Owner/direksi, 10 Des 2026, rules v22: langsung DISETUJUI dengan `bypassOwner: true`, tahap diketahui/diperiksa diisi emailnya sendiri); jam dan tarif di payroll tidak bisa diketik ulang.
 
 ### 6.5 Yang tidak bisa diubah setelah tersimpan
 
