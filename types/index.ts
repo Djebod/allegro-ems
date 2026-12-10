@@ -558,6 +558,10 @@ export type StatusPengajuan = "DIAJUKAN" | "DISETUJUI" | "DITOLAK" | "DIBATALKAN
 export interface PengajuanCuti {
   /** Disetujui sendiri oleh Owner/direksi tanpa atasan & Finance (10 Des 2026, rules v22). */
   bypassOwner?: boolean;
+  /** Izin/sakit milik Finance disetujui sendiri, langsung (10 Des 2026, rules v23). */
+  setujuSendiri?: boolean;
+  /** Izin/sakit yang disetujui Finance lalu dicabut Ko Freddy (status DIBATALKAN). */
+  dicabut?: boolean;
   /** Diteruskan ke Owner karena di atas batas kewenangan (5 Des 2026). */
   diteruskanOleh?: string | null;
   diteruskanPada?: unknown;

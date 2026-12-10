@@ -23,9 +23,11 @@ import {
 import {
   JENIS_CUTI,
   TEKS_TAHAP_CUTI,
+  alurFinance,
   batasBatalDireksi,
   batasSuratSakit,
   bolehBatalDireksi,
+  bolehCabutOwner,
   jatahTahunanUntuk,
   sisaSakit,
   sisaTahunan,
@@ -145,6 +147,17 @@ function Isi() {
   // Kecuali Owner/direksi (10 Des 2026, rules v22): boleh menyetujui cutinya sendiri (bypass).
   const ownerSendiri = sendiriPutus && isOwner;
   const tahapPutus = putus ? tahapCuti(putus) : "SELESAI";
+  // Izin & sakit (v23): selesai di Finance. Firda boleh menyetujui miliknya
+  // sendiri langsung; HR/Admin cadangan dan Owner juga boleh menyetujui.
+  const pendekPutus = !!putus && alurFinance(putus.jenis);
+  const financeSendiri = pendekPutus && sendiriPutus && profile?.role === "FINANCE";
+  const pemutusPendek = bolehCadangan || isOwner;
+  const bolehSetujuiPendek =
+    pendekPutus &&
+    (financeSendiri ||
+      (!sendiriPutus &&
+        pemutusPendek &&
+        (tahapPutus === "FINANCE" || (tahapPutus === "ATASAN" && bolehCadangan && tandaiJuga))));
   const [catatanPeriksa, setCatatanPeriksa] = useState("");
 
   async function periksaDanTeruskan(p: PengajuanCuti) {
@@ -185,9 +198,13 @@ function Isi() {
       await batalkanOlehDireksi(batal, alasanBatal.trim(), profile?.name || profile?.email || "");
       setBatal(null);
       setAlasanBatal("");
-      setPesan("Cuti dibatalkan. Saldo cuti sudah dikembalikan.");
+      setPesan(bolehCabutOwner(batal) ? "Izin dicabut." : "Cuti dibatalkan. Saldo cuti sudah dikembalikan.");
     } catch {
-      setSalah(`Pembatalan gagal. Batasnya ${BATAS_BATAL_CUTI_JAM} jam sesudah disetujui; pastikan juga rules v21 sudah di-Publish.`);
+      setSalah(
+        bolehCabutOwner(batal)
+          ? "Pencabutan gagal. Pastikan Firestore rules terbaru (v23) sudah di-Publish."
+          : `Pembatalan gagal. Batasnya ${BATAS_BATAL_CUTI_JAM} jam sesudah disetujui; pastikan juga rules terbaru sudah di-Publish.`
+      );
     } finally {
       setSibuk(false);
     }
@@ -204,6 +221,8 @@ function Isi() {
         catatan: catatan.trim(),
         oleh: profile?.email || "",
         bypassOwner: ownerSendiri && status === "DISETUJUI",
+        setujuSendiri: financeSendiri && status === "DISETUJUI",
+        tandaiDiketahuiJuga: pendekPutus && !financeSendiri && bolehCadangan && tandaiJuga,
       });
       setPutus(null);
       setCatatan("");
@@ -378,17 +397,18 @@ function Isi() {
                       )}
                       {p.diketahuiOleh && <p className="text-[10px] text-muted">diketahui {p.diketahuiOleh}</p>}
                       {p.diperiksaOleh && <p className="text-[10px] text-muted">diperiksa {p.diperiksaOleh}</p>}
-                      {p.dibatalkanOleh && <p className="text-[10px] text-muted">dibatalkan {p.dibatalkanOleh}</p>}
+                      {p.setujuSendiri && <p className="text-[10px] text-muted">disetujui sendiri (Finance)</p>}
+                      {p.dibatalkanOleh && <p className="text-[10px] text-muted">{p.dicabut ? "dicabut" : "dibatalkan"} {p.dibatalkanOleh}</p>}
                     </td>
                     <td className="whitespace-nowrap text-right">
                       {p.status === "DIAJUKAN" && (
                         <button className="btn-kuning" onClick={() => { setPutus(p); setTandaiJuga(false); setCatatanPeriksa(""); setCatatan(""); }}>
-                          {isOwner ? "Putuskan" : tahapCuti(p) === "OWNER" ? "Lihat" : "Periksa"}
+                          {isOwner || alurFinance(p.jenis) ? "Putuskan" : tahapCuti(p) === "OWNER" ? "Lihat" : "Periksa"}
                         </button>
                       )}
-                      {isOwner && !milikSendiri(p) && bolehBatalDireksi(p, sekarang) && (
+                      {isOwner && !milikSendiri(p) && (bolehCabutOwner(p) || bolehBatalDireksi(p, sekarang)) && (
                         <button className="btn-ringan text-bahaya" onClick={() => { setBatal(p); setAlasanBatal(""); }}>
-                          Batalkan
+                          {bolehCabutOwner(p) ? "Cabut" : "Batalkan"}
                         </button>
                       )}
                     </td>
@@ -600,20 +620,37 @@ function Isi() {
               <p className="font-semibold text-ink">Alur persetujuan</p>
               <ol className="mt-1 space-y-0.5 text-muted">
                 <li>1. Diketahui atasan: {putus.diketahuiOleh || <span className="text-allegro-700">belum{putus.atasanId ? ` (${putus.atasanId})` : " - atasan belum diisi di Data Karyawan"}</span>}</li>
-                <li>2. Diperiksa Finance: {putus.diperiksaOleh || <span className="text-allegro-700">belum</span>}{putus.catatanPeriksa ? ` · "${putus.catatanPeriksa}"` : ""}</li>
-                <li>3. Disetujui Ko Freddy: <span className="text-allegro-700">menunggu</span></li>
+                {pendekPutus ? (
+                  <li>2. Disetujui Finance (final): <span className="text-allegro-700">menunggu</span> · Ko Freddy bisa mencabut bila data tidak sesuai</li>
+                ) : (
+                  <>
+                    <li>2. Diperiksa Finance: {putus.diperiksaOleh || <span className="text-allegro-700">belum</span>}{putus.catatanPeriksa ? ` · "${putus.catatanPeriksa}"` : ""}</li>
+                    <li>3. Disetujui Ko Freddy: <span className="text-allegro-700">menunggu</span></li>
+                  </>
+                )}
               </ol>
             </div>
 
-            {sendiriPutus && !ownerSendiri && (
+            {sendiriPutus && !ownerSendiri && !financeSendiri && (
               <Pesan jenis="gagal" isi="Ini pengajuan Anda sendiri. Tidak bisa diperiksa atau diputuskan sendiri." />
+            )}
+            {financeSendiri && (
+              <Pesan jenis="berhasil" isi="Ini izin Anda sendiri. Sebagai Finance Anda bisa langsung menyetujuinya (tercatat disetujui sendiri; Ko Freddy bisa mencabut bila data tidak sesuai)." />
+            )}
+
+            {/* Izin & sakit: atasan belum menandai -> Finance/HR/Admin boleh menandai sekaligus sebagai cadangan. */}
+            {pendekPutus && !sendiriPutus && tahapPutus === "ATASAN" && bolehCadangan && (
+              <label className="flex items-start gap-2 rounded-lg border border-kuning-500 bg-kuning-400/20 px-3 py-2 text-xs text-allegro-800">
+                <input type="checkbox" className="mt-0.5" checked={tandaiJuga} onChange={(e) => setTandaiJuga(e.target.checked)} />
+                <span>Atasan belum menandai. Tandai diketahui sekarang sebagai cadangan, lalu setujui</span>
+              </label>
             )}
             {ownerSendiri && (
               <Pesan jenis="berhasil" isi="Ini cuti Anda sendiri. Sebagai Owner/direksi Anda bisa langsung menyetujuinya tanpa menunggu atasan atau Finance (tercatat sebagai bypass)." />
             )}
 
             {/* Tahap 2: Finance memeriksa lalu meneruskan ke Ko Freddy. */}
-            {!isOwner && !sendiriPutus && (tahapPutus === "ATASAN" || tahapPutus === "PERIKSA") && (
+            {!pendekPutus && !isOwner && !sendiriPutus && (tahapPutus === "ATASAN" || tahapPutus === "PERIKSA") && (
               <div className="space-y-2 rounded-lg border border-kuning-500 bg-kuning-400/20 px-3 py-2 text-xs text-allegro-800">
                 {tahapPutus === "ATASAN" && bolehCadangan && (
                   <label className="flex items-start gap-2">
@@ -639,13 +676,13 @@ function Isi() {
             {!isOwner && tahapPutus === "OWNER" && (
               <p className="text-xs text-muted">Sudah diteruskan, menunggu keputusan Ko Freddy. Anda masih bisa menolak bila perlu.</p>
             )}
-            {isOwner && !ownerSendiri && tahapPutus !== "OWNER" && (
+            {!pendekPutus && isOwner && !ownerSendiri && tahapPutus !== "OWNER" && (
               <p className="rounded-lg border border-kuning-500 bg-kuning-400/20 px-3 py-2 text-xs text-allegro-800">
                 Belum diperiksa Finance, jadi belum bisa disetujui. Menolak tetap bisa.
               </p>
             )}
 
-            <Field label={isOwner ? "Catatan keputusan" : "Alasan bila ditolak"}>
+            <Field label={isOwner || (pendekPutus && bolehCadangan) ? "Catatan keputusan" : "Alasan bila ditolak"}>
               <textarea
                 className="input-dasar"
                 rows={2}
@@ -655,10 +692,13 @@ function Isi() {
             </Field>
 
             <div className="flex gap-2">
-              {isOwner && (
+              {(isOwner || (pendekPutus && bolehCadangan)) && (
                 <button
                   className="btn-utama flex-1"
-                  disabled={sibuk || (ownerSendiri ? false : tahapPutus !== "OWNER" || sendiriPutus)}
+                  disabled={
+                    sibuk ||
+                    !(ownerSendiri || (pendekPutus ? bolehSetujuiPendek : tahapPutus === "OWNER" && !sendiriPutus))
+                  }
                   onClick={() => simpanKeputusan("DISETUJUI")}
                 >
                   Setujui
@@ -680,7 +720,11 @@ function Isi() {
       </Modal>
 
       {/* Batalkan cuti yang sudah disetujui (Owner/direksi, maks 48 jam) */}
-      <Modal judul={batal ? `Batalkan cuti · ${batal.employeeName}` : ""} terbuka={Boolean(batal)} onTutup={() => setBatal(null)}>
+      <Modal
+        judul={batal ? `${bolehCabutOwner(batal) ? "Cabut izin" : "Batalkan cuti"} · ${batal.employeeName}` : ""}
+        terbuka={Boolean(batal)}
+        onTutup={() => setBatal(null)}
+      >
         {batal && (
           <div className="space-y-4">
             {salah && <Pesan jenis="gagal" isi={salah} />}
@@ -688,19 +732,26 @@ function Isi() {
               {JENIS_CUTI[batal.jenis]?.label || batal.jenis} · {tanggalPendek(batal.tanggalMulai)}
               {batal.tanggalSelesai !== batal.tanggalMulai && ` – ${tanggalPendek(batal.tanggalSelesai)}`} · {batal.jumlahHari || "—"} hari
             </p>
-            <p className="text-xs text-muted">
-              Cuti yang sudah disetujui bisa dibatalkan paling lama {BATAS_BATAL_CUTI_JAM} jam sesudah disetujui
-              {(() => {
-                const b = batasBatalDireksi(batal);
-                return b ? ` (sampai ${new Date(b).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} WIB)` : "";
-              })()}
-              . Saldo cuti dikembalikan otomatis. Beri tahu karyawannya langsung.
-            </p>
-            <Field label="Alasan pembatalan (wajib)">
+            {bolehCabutOwner(batal) ? (
+              <p className="text-xs text-muted">
+                Disetujui {batal.diputuskanOleh || "Finance"}. Izin/sakit bisa dicabut kapan saja bila datanya tidak sesuai;
+                statusnya menjadi dibatalkan (dicabut) dan jatah sakit dikembalikan bila sempat terpotong. Beri tahu karyawannya langsung.
+              </p>
+            ) : (
+              <p className="text-xs text-muted">
+                Cuti yang sudah disetujui bisa dibatalkan paling lama {BATAS_BATAL_CUTI_JAM} jam sesudah disetujui
+                {(() => {
+                  const b = batasBatalDireksi(batal);
+                  return b ? ` (sampai ${new Date(b).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} WIB)` : "";
+                })()}
+                . Saldo cuti dikembalikan otomatis. Beri tahu karyawannya langsung.
+              </p>
+            )}
+            <Field label={bolehCabutOwner(batal) ? "Ketidaksesuaian data / alasan dicabut (wajib)" : "Alasan pembatalan (wajib)"}>
               <textarea className="input-dasar" rows={2} value={alasanBatal} onChange={(e) => setAlasanBatal(e.target.value)} />
             </Field>
             <button className="btn-utama w-full" disabled={sibuk || !alasanBatal.trim()} onClick={simpanBatal}>
-              Batalkan cuti ini
+              {bolehCabutOwner(batal) ? "Cabut izin ini" : "Batalkan cuti ini"}
             </button>
           </div>
         )}

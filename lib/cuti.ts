@@ -390,11 +390,23 @@ export function adaSuratSakit(p: Pick<PengajuanCuti, "lampiranUrl" | "suratDiter
  * Tahap pengajuan cuti/izin (10 Des 2026): atasan menandai diketahui ->
  * Finance (Firda) memeriksa dan meneruskan -> Owner (Ko Freddy) memutuskan.
  */
-export type TahapCuti = "ATASAN" | "PERIKSA" | "OWNER" | "SELESAI";
+export type TahapCuti = "ATASAN" | "PERIKSA" | "OWNER" | "FINANCE" | "SELESAI";
 
-export function tahapCuti(p: Pick<PengajuanCuti, "status" | "diketahuiOleh" | "diperiksaOleh">): TahapCuti {
+/**
+ * Alur pendek (Bang Syam, 10 Des 2026): semua jenis IZIN dan SAKIT selesai
+ * di Finance (Firda) — diketahui atasan -> disetujui Firda (final). Izin
+ * milik Firda sendiri boleh langsung ia setujui. Ko Freddy bisa mencabut
+ * kapan saja bila datanya tidak sesuai. Cuti lainnya tetap sampai Ko Freddy.
+ * Daftar yang sama ada di firestore.rules (jenisAlurFinance).
+ */
+export function alurFinance(jenis: string): boolean {
+  return jenis === "SAKIT" || JENIS_CUTI[jenis]?.kategori === "IZIN";
+}
+
+export function tahapCuti(p: Pick<PengajuanCuti, "status" | "diketahuiOleh" | "diperiksaOleh" | "jenis">): TahapCuti {
   if (p.status !== "DIAJUKAN") return "SELESAI";
   if (!p.diketahuiOleh) return "ATASAN";
+  if (alurFinance(p.jenis)) return "FINANCE";
   if (!p.diperiksaOleh) return "PERIKSA";
   return "OWNER";
 }
@@ -403,8 +415,14 @@ export const TEKS_TAHAP_CUTI: Record<TahapCuti, string> = {
   ATASAN: "menunggu diketahui atasan",
   PERIKSA: "menunggu diperiksa Finance",
   OWNER: "menunggu keputusan Ko Freddy",
+  FINANCE: "menunggu persetujuan Finance",
   SELESAI: "",
 };
+
+/** Ko Freddy mencabut izin/sakit yang sudah disetujui Finance, kapan saja. */
+export function bolehCabutOwner(p: Pick<PengajuanCuti, "status" | "jenis">): boolean {
+  return p.status === "DISETUJUI" && alurFinance(p.jenis);
+}
 
 /** Waktu (ms) dari nilai Timestamp Firestore; null bila belum ada. */
 function waktuMs(x: unknown): number | null {

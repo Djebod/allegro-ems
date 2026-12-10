@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 22 — ditulis 10 Des 2026 pukul 16.35 WIB
+//  VERSI RULES: 23 — ditulis 10 Des 2026 pukul 17.05 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v23 10 Des 2026 17.05  izin & sakit selesai di Finance (jenisAlurFinance): diketahui atasan -> DISETUJUI Finance/HR/Admin/Owner (final, tanpa periksa & Ko Freddy); izin/sakit milik Finance sendiri boleh langsung disetujui sendiri (setujuSendiri); Owner boleh MENCABUT izin/sakit yang sudah disetujui kapan saja (DIBATALKAN + dicabut)
 //   v22 10 Des 2026 16.35  bypass Owner/direksi: cuti milik Owner sendiri (mis. Ko Freddy) boleh langsung DISETUJUI tanpa diketahui atasan / diperiksa Finance, wajib bertanda bypassOwner, diputuskanPada = jam server (leaveRequests)
 //   v21 10 Des 2026 15.32  cuti & izin: alur diketahui atasan -> diperiksa Finance (diperiksaOleh, HR/Admin cadangan, sekali) -> disetujui HANYA Owner (diputuskanPada = jam server); tahap tidak bisa diisi saat mengajukan; menolak boleh selama menunggu; Owner boleh membatalkan cuti yang sudah disetujui paling lama 48 jam sesudah disetujui; batas kewenangan cuti tidak dipakai lagi (Bang Syam)
 //   v20 10 Des 2026 15.15  cuti sakit: surat dokter boleh menyusul oleh pemiliknya sampai akhir hari tanggalSelesai + 4 (masuk kembali + 3 hari, suratSakitMasihBoleh); Finance/HR boleh menandai surat sakit diterima (suratDiterimaOleh/Pada), bukan miliknya sendiri (jawaban Firda)
@@ -1529,6 +1530,16 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    /**
+     * Izin & sakit selesai di Finance (v23, Bang Syam 10 Des 2026). Sama
+     * dengan alurFinance() di lib/cuti.ts: SAKIT + semua jenis kategori IZIN.
+     */
+    function jenisAlurFinance(j) {
+      return j in ['SAKIT', 'DATANG_TERLAMBAT', 'PULANG_AWAL', 'MENINGGALKAN_KANTOR',
+                   'DINAS_LUAR', 'LANGSUNG_KE_LAPANGAN', 'MEETING', 'LUPA_ABSEN',
+                   'TIDAK_MASUK_KERJA'];
+    }
+
     match /leaveRequests/{pengajuanId} {
       // Finance membaca (tidak mengubah) untuk rekap bulanan dan payroll.
       allow read: if urusKepegawaian()
@@ -1613,6 +1624,44 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['status', 'catatanKeputusan', 'dibatalkanOleh', 'dibatalkanPada',
                            'saldoDipotong', 'updatedAt'])
+          ) || (
+            // Izin & sakit (v23): disetujui Finance (HR/Admin cadangan, Owner
+            // boleh) sebagai keputusan akhir, tanpa periksa & Ko Freddy.
+            // Bukan milik sendiri: wajib sudah diketahui atasan (atau diisi
+            // sekaligus oleh Finance/HR/Admin sebagai cadangan).
+            // Milik Finance sendiri: langsung, bertanda setujuSendiri.
+            jenisAlurFinance(resource.data.jenis)
+            && resource.data.status == 'DIAJUKAN'
+            && request.resource.data.status == 'DISETUJUI'
+            && request.resource.data.diputuskanPada == request.time
+            && (
+              ((urusKepegawaian() || isFinance())
+                && resource.data.employeeId != karyawanSaya()
+                && request.resource.data.get('setujuSendiri', false) == false
+                && (resource.data.get('diketahuiOleh', null) != null
+                    || ((isFinance() || isHR() || isAdmin())
+                        && request.resource.data.get('diketahuiOleh', null) != null)))
+              || (isFinance()
+                && resource.data.employeeId == karyawanSaya()
+                && request.resource.data.setujuSendiri == true)
+            )
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'catatanKeputusan', 'diputuskanOleh', 'diputuskanPada',
+                           'saldoDipotong', 'diketahuiOleh', 'diketahuiPada',
+                           'setujuSendiri', 'updatedAt'])
+          ) || (
+            // Owner mencabut izin/sakit yang sudah disetujui, kapan saja, bila
+            // datanya tidak sesuai (v23). Status DIBATALKAN + dicabut; jatah
+            // sakit dikembalikan dalam batch yang sama.
+            isOwner()
+            && jenisAlurFinance(resource.data.jenis)
+            && resource.data.employeeId != karyawanSaya()
+            && resource.data.status == 'DISETUJUI'
+            && request.resource.data.status == 'DIBATALKAN'
+            && request.resource.data.dicabut == true
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'catatanKeputusan', 'dibatalkanOleh', 'dibatalkanPada',
+                           'saldoDipotong', 'dicabut', 'updatedAt'])
           ) || (
             // Bypass Owner/direksi (v22, Bang Syam 10 Des 2026): cuti milik
             // Owner sendiri (mis. Ko Freddy) langsung disetujui tanpa menunggu

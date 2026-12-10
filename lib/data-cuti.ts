@@ -15,7 +15,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { dbClient } from "@/lib/firebase";
-import { JATAH_SAKIT, JENIS_CUTI, jatahTahunanUntuk } from "@/lib/cuti";
+import { JATAH_SAKIT, JENIS_CUTI, alurFinance, jatahTahunanUntuk } from "@/lib/cuti";
 import type {
   Employee,
   HariLibur,
@@ -300,6 +300,10 @@ export async function teruskanSetelahDiperiksa(opsi: {
  * yang sama, jadi tidak ada keadaan "batal tapi saldo masih terpotong".
  */
 export async function batalkanOlehDireksi(pengajuan: PengajuanCuti, alasan: string, oleh: string) {
+  // Izin & sakit yang disetujui Finance: Ko Freddy MENCABUT kapan saja bila
+  // datanya tidak sesuai (v23). Statusnya tetap DIBATALKAN supaya rekap &
+  // payroll memperlakukannya sama, ditandai dicabut.
+  const cabut = alurFinance(pengajuan.jenis);
   const db = dbClient();
   const aturan = JENIS_CUTI[pengajuan.jenis];
   const tahun = Number(pengajuan.tanggalMulai.slice(0, 4));
@@ -318,11 +322,14 @@ export async function batalkanOlehDireksi(pengajuan: PengajuanCuti, alasan: stri
   }
   batch.update(doc(db, "leaveRequests", pengajuan.id), {
     status: "DIBATALKAN" as StatusPengajuan,
-    catatanKeputusan: `Dibatalkan oleh ${oleh} sesudah disetujui: ${alasan}`,
+    catatanKeputusan: cabut
+      ? `Dicabut oleh ${oleh} (data tidak sesuai): ${alasan}`
+      : `Dibatalkan oleh ${oleh} sesudah disetujui: ${alasan}`,
     dibatalkanOleh: oleh,
     dibatalkanPada: serverTimestamp(),
     saldoDipotong: false,
     updatedAt: serverTimestamp(),
+    ...(cabut ? { dicabut: true } : {}),
   });
   await batch.commit();
 }
@@ -339,20 +346,28 @@ export async function putuskanPengajuan(opsi: {
    * sendiri tanpa menunggu atasan / Finance. Ditegakkan rules (bypassOwner == true).
    */
   bypassOwner?: boolean;
+  /**
+   * Finance (Firda) menyetujui izin/sakit miliknya sendiri, langsung tanpa
+   * diketahui atasan (Bang Syam, 10 Des 2026, rules v23). Tercatat setujuSendiri.
+   */
+  setujuSendiri?: boolean;
 }) {
   const db = dbClient();
   const aturan = JENIS_CUTI[opsi.pengajuan.jenis];
   const tahun = Number(opsi.pengajuan.tanggalMulai.slice(0, 4));
   const bypass = !!opsi.bypassOwner && opsi.status === "DISETUJUI";
+  // Izin & sakit selesai di Finance, tanpa tahap periksa / Ko Freddy (v23).
+  const pendek = alurFinance(opsi.pengajuan.jenis);
+  const sendiri = pendek && !!opsi.setujuSendiri && opsi.status === "DISETUJUI";
 
   // Dua tahap (client C3, 10 Okt 2026): tidak bisa disetujui sebelum
   // diketahui atasan langsung. Ditegakkan juga di Security Rules.
   const sudahDiketahui = !!opsi.pengajuan.diketahuiOleh || !!opsi.tandaiDiketahuiJuga;
-  if (opsi.status === "DISETUJUI" && !sudahDiketahui && !bypass) {
+  if (opsi.status === "DISETUJUI" && !sudahDiketahui && !bypass && !sendiri) {
     throw new Error("Pengajuan belum ditandai diketahui oleh atasan langsung. Minta atasannya menandai dulu dari menu Cuti dan izin.");
   }
-  // Tahap periksa Finance sebelum Owner menyetujui (10 Des 2026).
-  if (opsi.status === "DISETUJUI" && !opsi.pengajuan.diperiksaOleh && !bypass) {
+  // Tahap periksa Finance sebelum Owner menyetujui (10 Des 2026) — khusus cuti.
+  if (opsi.status === "DISETUJUI" && !opsi.pengajuan.diperiksaOleh && !bypass && !pendek) {
     throw new Error("Pengajuan belum diperiksa Finance. Persetujuan Ko Freddy dilakukan sesudah diperiksa.");
   }
 
@@ -396,6 +411,7 @@ export async function putuskanPengajuan(opsi: {
       ? { diperiksaOleh: opsi.oleh, diperiksaPada: serverTimestamp() }
       : {}),
     ...(bypass ? { bypassOwner: true } : {}),
+    ...(sendiri ? { setujuSendiri: true } : {}),
   });
   await batch.commit();
 }
