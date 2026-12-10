@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 13 — ditulis 8 Des 2026 pukul 17.30 WIB
+//  VERSI RULES: 14 — ditulis 10 Des 2026 pukul 02.31 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v14 10 Des 2026 02.31  [ADMIN PROYEK] pengadaan hasil rapat Des 2026: PIC/Mandor hanya membaca PB miliknya sendiri; permintaan foto barang PB (Purchasing meminta, Planner melampirkan, daftar tidak bisa berkurang); PO tanpa nilai hanya untuk toko kontra bon (skemaBayar KONTRA); nota wajib bernilai; harga PO direvisi sesuai nota lewat status MENUNGGU_REVISI — diusulkan Purchasing, diputuskan Head Admin/Direksi (sementara tanpa batas nominal Direksi)
 //   v13 8 Des 2026 17.30  [ADMIN PROYEK] section RAB: beberapa RAB per proyek (bagianId), upload Excel pengganti per section (IMPOR_ULANG) & section baru lahir MENUNGGU + alasan, disetujui Direksi/Head Admin yang bukan pengunggahnya; Planner boleh upload RAB (menulis angka hanya untuk ajuannya sendiri, tetap tidak bisa membaca apRabHarga); apRabBagian (judul, ditagih/tidak + ajuan & keputusan oleh orang lain) & apRabBagianLog (tambah-saja); versi RAB hanya bisa dihidupkan lewat persetujuan
 //   v12 5 Des 2026 09.42  arahan Ko Freddy: Finance (Firda) memutuskan lembur; batas kewenangan (pengaturanKewenangan/batas: hari cuti & jam lembur) — di atasnya hanya Owner yang menyetujui, pengelola bisa meneruskan ke Owner; tidak ada yang bisa memutuskan cuti/lembur miliknya sendiri; logKewenangan
 //   v11 5 Des 2026 09.27  data pribadi karyawan (HP, alamat, panggilan, rekening, foto) tidak lagi diubah sendiri: lewat ajuanDataKaryawan, disetujui Finance (Owner cadangan), tidak bisa menyetujui milik sendiri; pengelola tidak bisa mengubah data pribadi miliknya sendiri langsung; nominal iuran BPJS hanya Finance
@@ -2350,7 +2351,11 @@ service cloud.firestore {
 
     // ---------- apMaterialRequests (PB) ----------
     match /apMaterialRequests/{pbId} {
-      allow read: if wargaProyek();
+      // PIC/Mandor hanya membaca PB yang ia ajukan sendiri, termasuk terhadap mandor lain
+      // di proyek yang sama (keputusan Bang Syam, 10 Des 2026). Peran lain membaca semua.
+      // Aplikasi PIC wajib menyaring where('diajukanOleh','==',email) agar daftar tidak ditolak.
+      allow read: if wargaProyek()
+        && (!berperanProyek(['PIC']) || resource.data.diajukanOleh == request.auth.token.email);
 
       allow create: if pengajuProyek()
         && request.resource.data.projectCode is string
@@ -2392,6 +2397,15 @@ service cloud.firestore {
               (resource.data.status == 'DIVERIFIKASI' && request.resource.data.status in ['DIPROSES','SELESAI'])
               || (resource.data.status == 'DIPROSES' && request.resource.data.status in ['DIPROSES','SELESAI'])
             )
+          ) || (
+            // Permintaan foto (v14): Purchasing meminta foto barang yang kurang jelas,
+            // Planner melampirkannya. Hanya kolom permintaanFoto yang berubah dan
+            // daftarnya tidak pernah berkurang (permintaan tidak bisa dihapus).
+            (purchasing() || berperanProyek(['PLANNER']))
+            && resource.data.status in ['DIAJUKAN','DIVERIFIKASI','DIPROSES']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permintaanFoto'])
+            && request.resource.data.permintaanFoto is list
+            && request.resource.data.permintaanFoto.size() >= resource.data.get('permintaanFoto', []).size()
           )
         );
 
@@ -2422,6 +2436,9 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.volumeTerpesan != get(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.get('volumeTerpesan', {})
         && getAfter(/databases/$(database)/documents/apMaterialRequests/$(request.resource.data.pbId)).data.status in ['DIPROSES','SELESAI']
         && request.resource.data.subtotal is number
+        // PO tanpa nilai (harga menyusul di nota) hanya untuk toko kontra bon / tempo (v14).
+        && (request.resource.data.subtotal > 0
+            || get(/databases/$(database)/documents/apSuppliers/$(request.resource.data.supplierId)).data.get('skemaBayar', '') == 'KONTRA')
         && request.resource.data.items.size() > 0;
 
       allow update: if (
@@ -2451,6 +2468,9 @@ service cloud.firestore {
             (resource.data.status == 'DIKEMBALIKAN' && request.resource.data.status == 'MENUNGGU_APPROVAL')
             || (resource.data.status in ['DISETUJUI','NOTA_DITERIMA']
                 && request.resource.data.status in ['NOTA_DITERIMA','NOTA_TERVERIFIKASI']
+                // Nota wajib bernilai: harga PO kontra bon yang tadinya nol diisi di sini (v14).
+                && request.resource.data.nota.nilaiNota is number
+                && request.resource.data.nota.nilaiNota > 0
                 // Foto nota boleh kosong, tetapi kalau diisi wajib dari Cloudinary.
                 && (request.resource.data.nota.get('fotoUrl', '') == ''
                     || fotoCloudinary(request.resource.data.nota.fotoUrl))
@@ -2459,12 +2479,43 @@ service cloud.firestore {
                 && (request.resource.data.status != 'NOTA_TERVERIFIKASI'
                     || (request.resource.data.nota.nilaiNota is number
                         && request.resource.data.nota.nilaiNota <= resource.data.subtotal + 1)))
+            // Revisi harga sesuai nota (v14): Purchasing hanya MENGUSULKAN. Nilai, toko,
+            // item, dan nota tetap beku; usulannya wajib senilai nota yang tersimpan.
+            || (resource.data.status == 'NOTA_DITERIMA'
+                && request.resource.data.status == 'MENUNGGU_REVISI'
+                && request.resource.data.get('nota', null) == resource.data.get('nota', null)
+                && request.resource.data.revisiHarga.status == 'MENUNGGU'
+                && request.resource.data.revisiHarga.subtotal == resource.data.nota.nilaiNota
+                && request.resource.data.revisiHarga.items is list
+                && request.resource.data.revisiHarga.items.size() == resource.data.items.size()
+                && request.resource.data.revisiHarga.diajukanOleh == emailUser())
             // Sesudah terverifikasi, isi notanya ikut beku.
             || (resource.data.status == 'NOTA_TERVERIFIKASI'
                 && request.resource.data.status in ['DIBAYAR','KONTRA_BON']
                 && request.resource.data.get('nota', null) == resource.data.get('nota', null))
             || (resource.data.status in ['DIBAYAR','KONTRA_BON'] && request.resource.data.status == 'DIKIRIM'
                 && request.resource.data.get('nota', null) == resource.data.get('nota', null))
+          )
+        ) || (
+          // Keputusan revisi harga sesuai nota (v14): Head Admin / Direksi. Disetujui →
+          // item & nilai PO menjadi PERSIS usulan yang tersimpan, nota terverifikasi.
+          // Ditolak → kembali NOTA_DITERIMA tanpa mengubah angka. Untuk saat ini TIDAK
+          // memakai batas nominal Direksi (keputusan Bang Syam 10 Des 2026: cukup Head
+          // Admin walau nilainya melewati batas) — persetujuan PO baru tetap memakainya.
+          atasanProyek()
+          && resource.data.status == 'MENUNGGU_REVISI'
+          && request.resource.data.projectCode == resource.data.projectCode
+          && request.resource.data.supplierId == resource.data.supplierId
+          && request.resource.data.get('nota', null) == resource.data.get('nota', null)
+          && (
+            (request.resource.data.status == 'NOTA_TERVERIFIKASI'
+              && request.resource.data.items == resource.data.revisiHarga.items
+              && request.resource.data.subtotal == resource.data.revisiHarga.subtotal
+              && request.resource.data.revisiHarga.status == 'DISETUJUI')
+            || (request.resource.data.status == 'NOTA_DITERIMA'
+              && request.resource.data.items == resource.data.items
+              && request.resource.data.subtotal == resource.data.subtotal
+              && request.resource.data.revisiHarga.status == 'DITOLAK')
           )
         ) || (
           // Penerimaan barang di lokasi boleh dicatat Koordinator (PIC dicabut, D4).
