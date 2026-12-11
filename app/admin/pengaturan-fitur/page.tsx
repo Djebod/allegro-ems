@@ -5,6 +5,7 @@ import Guard from "@/components/Guard";
 import Shell from "@/components/Shell";
 import Modal from "@/components/Modal";
 import { Field, Pesan } from "@/components/Field";
+import TabIzinProyek from "@/components/TabIzinProyek";
 import { useAuth } from "@/lib/auth";
 import {
   pantauLogPengaturan,
@@ -38,7 +39,7 @@ import {
 
 const TAB = [
   { id: "karyawan", label: "Karyawan", siap: true },
-  { id: "proyek", label: "Allegro Project", siap: false },
+  { id: "proyek", label: "Allegro Project", siap: true },
   { id: "payroll", label: "Payroll", siap: false },
   { id: "absensi", label: "Absensi", siap: false },
   { id: "cuti", label: "Cuti", siap: false },
@@ -213,7 +214,16 @@ function Isi() {
         </div>
       )}
 
-      {!tersimpan ? (
+      {tab === "proyek" && user && profile && (
+        <TabIzinProyek
+          olehUid={user.uid}
+          olehNama={profile.name || ""}
+          olehEmail={user.email || ""}
+          onPesan={setPesan}
+        />
+      )}
+
+      {tab !== "karyawan" ? null : !tersimpan ? (
         <p className="text-muted">Memuat…</p>
       ) : (
         <>
@@ -381,44 +391,47 @@ function Isi() {
             </button>
           </div>
 
-          {/* ---------- Riwayat ---------- */}
-          <section className="kartu">
-            <h2 className="text-lg font-bold text-ink">Riwayat perubahan</h2>
-            <p className="mt-1 text-xs text-muted">Tidak bisa diubah atau dihapus siapa pun. 200 perubahan terakhir.</p>
-            <div className="mt-3 overflow-x-auto rounded-lg border border-line">
-              <table className="tabel-padat">
-                <thead>
-                  <tr>
-                    <th>Waktu</th>
-                    <th>Perubahan</th>
-                    <th>Diubah oleh</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {log.map((r) => (
-                    <tr key={r.id}>
-                      <td className="whitespace-nowrap">{teksWaktu(r.waktu)}</td>
-                      <td>{r.ringkasan}</td>
-                      <td>
-                        {r.olehNama}
-                        <br />
-                        <small className="text-muted">{r.olehEmail}</small>
-                      </td>
-                    </tr>
-                  ))}
-                  {!log.length && (
-                    <tr>
-                      <td colSpan={3} className="text-center text-muted">
-                        Belum ada perubahan. Yang berlaku sekarang pengaturan bawaan.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
         </>
       )}
+
+      {/* ---------- Riwayat ---------- */}
+      <section className="kartu">
+        <h2 className="text-lg font-bold text-ink">Riwayat perubahan</h2>
+        <p className="mt-1 text-xs text-muted">Tidak bisa diubah atau dihapus siapa pun. 200 perubahan terakhir.</p>
+        <div className="mt-3 overflow-x-auto rounded-lg border border-line">
+          <table className="tabel-padat">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Tab</th>
+                <th>Perubahan</th>
+                <th>Diubah oleh</th>
+              </tr>
+            </thead>
+            <tbody>
+              {log.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap">{teksWaktu(r.waktu)}</td>
+                  <td className="whitespace-nowrap">{r.pengaturanId === "proyek" ? "Allegro Project" : "Karyawan"}</td>
+                  <td>{r.ringkasan}</td>
+                  <td>
+                    {r.olehNama}
+                    <br />
+                    <small className="text-muted">{r.olehEmail}</small>
+                  </td>
+                </tr>
+              ))}
+              {!log.length && (
+                <tr>
+                  <td colSpan={4} className="text-center text-muted">
+                    Belum ada perubahan. Yang berlaku sekarang pengaturan bawaan.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <Modal judul={form?.id ? "Ubah kolom tambahan" : "Kolom tambahan baru"} terbuka={!!form} onTutup={() => setForm(null)}>
         {form && (
@@ -457,7 +470,7 @@ export default function HalamanPengaturanFitur() {
     <Guard izinkan={["ADMIN", "FINANCE"]}>
       <Shell
         judul="Pengaturan Fitur"
-        keterangan="Kolom data yang boleh diajukan karyawan, dan kolom tambahan. Setiap perubahan tercatat."
+        keterangan="Kolom data karyawan, kolom tambahan, dan hak di Allegro Project. Setiap perubahan tercatat."
         lebar
       >
         <Isi />

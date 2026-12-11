@@ -28,8 +28,12 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
     tanggal: "2026-12-11",
-    judul: "Pengaturan fitur: kolom data karyawan",
+    judul: "Pengaturan fitur: kolom data karyawan dan hak Allegro Project",
     poin: [
+      {
+        teks: "Pengaturan fitur → tab Allegro Project: matikan hak di aplikasi Allegro Project per peran (tabel hak × peran) atau per orang. Hanya bisa mengurangi dari bawaan peran; yang dimatikan tidak tampil lagi di menu dan tombol Allegro Project.",
+        peran: ["ADMIN", "FINANCE"],
+      },
       {
         teks: "Menu baru Sistem → Pengaturan fitur: atur kolom data mana yang boleh diajukan karyawan sendiri (centang = boleh, merah = terkunci), dengan Izinkan semua / Larang semua per kelompok dan tombol Kembalikan ke bawaan. Setiap perubahan tercatat di riwayat.",
         peran: ["ADMIN", "FINANCE"],

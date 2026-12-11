@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 26 — ditulis 11 Des 2026 pukul 11.12 WIB
+//  VERSI RULES: 27 — ditulis 11 Des 2026 pukul 12.40 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v27 11 Des 2026 12.40  pengaturan fitur tab Allegro Project: pengaturanFitur/proyek (matiPeran 'izin|PERAN', matiOrang 'uid|izin') — hak yang DIMATIKAN dari peta IZIN bawaan Allegro Project (hanya mengurangi, disembunyikan di layar); dibaca warga proyek, diubah Admin/Finance EMS dengan logPengaturanFitur
 //   v26 11 Des 2026 11.12  pengaturan fitur karyawan (Bang Syam): pengaturanFitur/karyawan menentukan kolom data yang boleh DIAJUKAN karyawan (bawaan = daftar lama) + kolom tambahan (employees.tambahan); diubah Admin/Finance, wajib logPengaturanFitur (tambah-saja); ajuan data & penerapannya membaca pengaturan itu
 //   v25 11 Des 2026 11.06  [ADMIN PROYEK] apPengaturan/hariLibur: daftar tanggal merah untuk hitungan hari pemesanan PB; ditulis kasir() (Head Admin / Finance), maks 300 tanggal, diubahOleh = penulis
 //   v24 10 Des 2026 17.49  Owner boleh "Setujui langsung" cuti/izin orang lain di tahap mana pun (lewatiTahapOwner == true, diketahuiOleh & diperiksaOleh wajib terisi namanya) — cuti Firda (atasan Ko Freddy, Finance tak bisa memeriksa miliknya sendiri) tidak macet lagi
@@ -683,12 +684,26 @@ service cloud.firestore {
         && d.updatedAt == request.time;
     }
 
+    /**
+     * Tab Allegro Project (11 Des 2026): hak yang DIMATIKAN dari peta IZIN
+     * bawaan (frontend/lib/roles.js). Hanya mengurangi dan baru disembunyikan
+     * di layar; rules ap* tetap memeriksa peran.
+     */
+    function pengaturanProyekSah(d) {
+      return d.keys().hasOnly(['matiPeran', 'matiOrang', 'logId', 'diubahOleh', 'diubahOlehUid', 'updatedAt'])
+        && d.matiPeran is list && d.matiPeran.size() <= 1000
+        && d.matiOrang is list && d.matiOrang.size() <= 2000
+        && d.diubahOlehUid == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+
     match /pengaturanFitur/{id} {
-      // Karyawan perlu membacanya untuk form Data pribadi.
-      allow read: if pegawaiAktif();
+      // Karyawan perlu membacanya untuk form Data pribadi; warga Allegro
+      // Project (yang peran EMS-nya bisa masih PENDING) untuk hak di layarnya.
+      allow read: if pegawaiAktif() || wargaProyek();
       allow create, update: if (isAdmin() || isFinance())
-        && id == 'karyawan'
-        && pengaturanKaryawanSah(request.resource.data)
+        && ((id == 'karyawan' && pengaturanKaryawanSah(request.resource.data))
+            || (id == 'proyek' && pengaturanProyekSah(request.resource.data)))
         && request.resource.data.logId is string && request.resource.data.logId.size() > 0
         && (resource == null || request.resource.data.logId != resource.data.get('logId', ''))
         && !exists(/databases/$(database)/documents/logPengaturanFitur/$(request.resource.data.logId))

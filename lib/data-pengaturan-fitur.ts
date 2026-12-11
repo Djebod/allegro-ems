@@ -8,12 +8,18 @@ import {
   ringkasPerubahan,
   type PengaturanKaryawan,
 } from "@/lib/pengaturan-fitur";
+import {
+  normalPengaturanProyek,
+  ringkasPerubahanProyek,
+  type PengaturanProyek,
+} from "@/lib/izin-proyek";
 
 /* Pengaturan fitur (11 Des 2026). Aturannya di lib/pengaturan-fitur.ts,
    penegaknya di firestore.rules (pengaturanFitur, logPengaturanFitur). */
 
 export interface LogPengaturanFitur {
   id: string;
+  /** Tab asal perubahan: "karyawan" atau "proyek". */
   pengaturanId: string;
   ringkasan: string;
   olehNama: string;
@@ -81,6 +87,80 @@ export async function simpanPengaturanKaryawan(opsi: {
     bolehAjukan: rapikanBolehAjukan(baru.bolehAjukan),
     kolomTambahan,
     tambahanBolehAjukan,
+    logId: refLog.id,
+    diubahOleh: opsi.olehNama,
+    diubahOlehUid: opsi.olehUid,
+    updatedAt: serverTimestamp(),
+  });
+  await batch.commit();
+}
+
+/* ---------------- Tab Allegro Project ---------------- */
+
+export function pantauPengaturanProyek(onData: (p: PengaturanProyek) => void) {
+  return onSnapshot(
+    doc(dbClient(), "pengaturanFitur", "proyek"),
+    (s) => onData(normalPengaturanProyek(s.exists() ? s.data() : null)),
+    () => onData(normalPengaturanProyek(null))
+  );
+}
+
+export interface AkunProyek {
+  uid: string;
+  nama: string;
+  email: string;
+  roleProyek: string;
+}
+
+/**
+ * Akun yang punya peran di Allegro Project, untuk pengecualian per orang.
+ * Daftar users hanya bisa dibaca Admin EMS; untuk yang lain onGagal.
+ */
+export function pantauAkunProyek(onData: (a: AkunProyek[]) => void, onGagal: () => void) {
+  return onSnapshot(
+    collection(dbClient(), "users"),
+    (snap) =>
+      onData(
+        snap.docs
+          .map((d) => {
+            const x = d.data() as Record<string, unknown>;
+            return {
+              uid: d.id,
+              nama: String(x.name || ""),
+              email: String(x.email || ""),
+              roleProyek: String(x.roleProyek || "PENDING"),
+            };
+          })
+          .filter((a) => a.roleProyek !== "PENDING")
+          .sort((a, b) => (a.nama || a.email).localeCompare(b.nama || b.email))
+      ),
+    onGagal
+  );
+}
+
+export async function simpanPengaturanProyek(opsi: {
+  lama: PengaturanProyek;
+  baru: PengaturanProyek;
+  namaUid: (uid: string) => string;
+  olehUid: string;
+  olehNama: string;
+  olehEmail: string;
+}) {
+  const db = dbClient();
+  const refLog = doc(collection(db, "logPengaturanFitur"));
+  const baru = normalPengaturanProyek(opsi.baru);
+  const batch = writeBatch(db);
+  batch.set(refLog, {
+    pengaturanId: "proyek",
+    ringkasan: ringkasPerubahanProyek(opsi.lama, baru, opsi.namaUid),
+    olehUid: opsi.olehUid,
+    olehNama: opsi.olehNama,
+    olehEmail: opsi.olehEmail.toLowerCase(),
+    waktu: serverTimestamp(),
+  });
+  batch.set(doc(db, "pengaturanFitur", "proyek"), {
+    matiPeran: baru.matiPeran,
+    matiOrang: baru.matiOrang,
     logId: refLog.id,
     diubahOleh: opsi.olehNama,
     diubahOlehUid: opsi.olehUid,
