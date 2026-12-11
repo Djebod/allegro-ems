@@ -102,6 +102,8 @@ export const MENU: GrupMenu[] = [
       { label: "Pengguna dan peran", href: "/admin/users", peran: ["ADMIN"] },
       // Hak akses per orang (5 Des 2026): mematikan menu tertentu dari bawaan perannya.
       { label: "Hak akses", href: "/admin/hak-akses", peran: ["ADMIN"] },
+      // Kolom data yang boleh diajukan karyawan + kolom tambahan (11 Des 2026).
+      { label: "Pengaturan fitur", href: "/admin/pengaturan-fitur", peran: ["ADMIN", "FINANCE"] },
     ],
   },
   {

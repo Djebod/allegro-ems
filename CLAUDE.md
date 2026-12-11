@@ -10,7 +10,7 @@ Sistem kepegawaian PT Allegro Global Construction: absensi lapangan, payroll min
 
 | | |
 |---|---|
-| Folder | `D:\Project\allegro-ems` |
+| Folder | `D:\Project\_allegro\allegro-ems` |
 | Repo | `github.com/Djebod/allegro-ems` |
 | Hosting | Vercel, project `allegro-ems` |
 | Stack | Next.js 15 (App Router) · React 19 · TypeScript · Tailwind 3 |
@@ -54,15 +54,15 @@ git push
 
 ## 4. firestore.rules harus di-publish manual, dan isinya SAMA PERSIS dengan repo Allegro Project
 
-**Firestore ini dipakai bersama** aplikasi Allegro Project (`D:\project\Allegro-Project`, repo `Djebod/Allegro-Project`). Satu database hanya punya satu rules, dan yang di-publish terakhir menimpa semuanya. Dulu `firestore.rules` di sini hanya berisi bagian EMS, dan mem-publish-nya mematikan Allegro Project (terjadi 9 Okt 2026).
+**Firestore ini dipakai bersama** aplikasi Allegro Project (`D:\Project\_allegro\Allegro-Project`, repo `Djebod/Allegro-Project`). Satu database hanya punya satu rules, dan yang di-publish terakhir menimpa semuanya. Dulu `firestore.rules` di sini hanya berisi bagian EMS, dan mem-publish-nya mematikan Allegro Project (terjadi 9 Okt 2026).
 
-Sejak 9 Okt 2026 (keputusan Bang Syam): **`firestore.rules` di repo ini dan `D:\project\Allegro-Project\database\schema\firestore-rules-gabungan.rules` adalah berkas yang sama persis** — bagian EMS, blok `ap*` milik Allegro Project, dan ubahan bertanda `[ADMIN PROYEK]` (blok `users`, `undangan`, `projects`, `employees`, `payroll`, `payrollItems`). Dengan begitu berkas mana pun yang di-publish, kedua aplikasi tetap hidup.
+Sejak 9 Okt 2026 (keputusan Bang Syam): **`firestore.rules` di repo ini dan `D:\Project\_allegro\Allegro-Project\database\schema\firestore-rules-gabungan.rules` adalah berkas yang sama persis** — bagian EMS, blok `ap*` milik Allegro Project, dan ubahan bertanda `[ADMIN PROYEK]` (blok `users`, `undangan`, `projects`, `employees`, `payroll`, `payrollItems`). Dengan begitu berkas mana pun yang di-publish, kedua aplikasi tetap hidup.
 
 Setiap kali rules berubah, **di repo mana pun**:
 
 0. **Naikkan nomor versi di kepala berkas** (permintaan Bang Syam, 15 Okt 2026): baris `VERSI RULES: N — ditulis <tanggal> pukul <jam> WIB` di bawah `rules_version`, plus satu baris riwayat `vN  tanggal jam  ringkasan`. Nomor naik satu tiap perubahan, jam memakai jam laptop (WIB). Sebutkan nomor versinya ke Bang Syam supaya ia bisa mencocokkan dengan yang tampil di Firebase Console.
 1. Ubah berkas di repo tempat bekerja, lalu **salin utuh** ke repo satunya (`cp`), jangan disunting terpisah. Blok `ap*` dan tanda `[ADMIN PROYEK]` jangan dihapus walau tidak dipakai EMS.
-2. Cek sama: dari `D:\project` jalankan `cmp allegro-ems/firestore.rules Allegro-Project/database/schema/firestore-rules-gabungan.rules` (tidak ada keluaran = identik).
+2. Cek sama: dari `D:\Project\_allegro` jalankan `cmp allegro-ems/firestore.rules Allegro-Project/database/schema/firestore-rules-gabungan.rules` (tidak ada keluaran = identik).
 3. Commit dan push di **kedua** repo.
 4. Firebase Console → Firestore Database → tab Rules → hapus isi lama → tempel isi berkas → **Publish**.
 
@@ -369,6 +369,8 @@ Payroll hanya bisa diakses tiga orang: Ko Freddy, Firda, Pak Christian.
 Allegro **belum punya struktur organisasi dan belum ada HRD** (10 Okt 2026): semua persetujuan bermuara ke Ko Freddy. Sementara, Atasan langsung semua staf = Reinaldo, atasan Reinaldo = Ko Freddy (diisi di Data Karyawan, bukan di kode). Peran HR dibiarkan kosong sampai ada HRD; jangan memberi peran HR hanya supaya satu alur jalan. Jangan merancang alur persetujuan bertingkat sebelum client memintanya. Pekerja lapangan di-tag ke proyek dan section, di bawah mandor; staf kantor yang ditugaskan ke proyek berada di atas mandor.
 
 **Hak akses per orang (5 Des 2026, pola Fortress, keputusan Bang Syam):** menu Sistem → Hak akses (`/admin/hak-akses`, ADMIN). `users.aksesMati` = daftar href menu yang DIMATIKAN dari bawaan peran; kosong = bawaan. Tahap 1 hanya mengurangi (rules masih membaca peran). `AKSES_TERKUNCI` di `lib/menu.ts` (Beranda, Catatan update, Pengguna dan peran, Hak akses) tidak bisa dimatikan. Ditegakkan di menu samping (`menuUntuk`), Perlu tindakan (`bolehBuka`), dan `Guard` (`alamatDimatikan`, halaman baru otomatis ikut bila href-nya terdaftar di MENU). Admin langsung berlaku, **tanpa persetujuan Owner**, tetapi setiap perubahan WAJIB satu dokumen `logHakAkses` dalam batch yang sama (`aksesBerubahSah` di rules v9; log tidak bisa diubah/dihapus, dibaca Admin+Owner, bisa dicari di tab Log perubahan). Profil dibaca sekali saat login, jadi perubahan berlaku setelah muat ulang.
+
+**Pengaturan fitur (11 Des 2026, permintaan Bang Syam, rules v26):** menu Sistem → Pengaturan fitur (`/admin/pengaturan-fitur`, ADMIN + FINANCE), meniru "Feature Configuration". Tab **Karyawan**: kolom mana yang boleh DIAJUKAN karyawan (tetap lewat ajuan Finance) dan **kolom tambahan** (`employees.tambahan.<id>`, jenis Teks/Angka/Tanggal/Pilihan, aktif / tampil ke karyawan / boleh diajukan). Satu dokumen `pengaturanFitur/karyawan` {bolehAjukan, kolomTambahan, tambahanBolehAjukan}; tanpa dokumen = **bawaan = `fieldDataPribadi()`** (perilaku sebelum fitur ini). Kandidat yang bisa dibuka: `KANDIDAT_AJUAN` di `lib/pengaturan-fitur.ts` = `kandidatAjuan()` di rules (NIK, nama, jabatan, gaji, iuran BPJS tidak pernah). Setiap simpan wajib `logPengaturanFitur` dalam batch yang sama (tambah-saja). Ajuan yang memuat kolom yang kemudian dikunci tidak bisa disetujui. "Tidak tampil" hanya tampilan (karyawan tetap bisa membaca dokumennya). Kolom tambahan belum ikut impor/ekspor Excel. Tab Allegro Project/Payroll/Absensi/Cuti masih bergembok (menyusul).
 
 **Ajuan data pribadi (5 Des 2026, permintaan Reinaldo, keputusan Bang Syam, rules v11):** karyawan TIDAK lagi menulis data pribadinya langsung. Beranda → Data pribadi membuat `ajuanDataKaryawan` (status MENUNGGU, `lama`/`baru`/`berubah`; ajuan menunggu sebelumnya dibatalkan); foto diunggah ke Cloudinary dulu lalu ikut ajuan. Finance menyetujui di `/admin/karyawan/ajuan` (Owner cadangan; tidak ada yang bisa memutuskan ajuan miliknya sendiri). Setuju = satu batch: `employees` diperbarui + `ajuanDataId` dan ajuan DISETUJUI; rules `ajuanTerapkanSah` mencocokkan isi. Cabang rules lama "karyawan memperbarui data pribadinya sendiri" DIHAPUS; pengelola (Admin/Finance/HR) juga tidak bisa mengubah `fieldDataPribadi()` miliknya sendiri. **Nominal iuran BPJS (`fieldIuranBpjs()`) hanya Finance**, Admin tidak (form Data karyawan mengunci & tidak mengirimnya untuk selain Finance). Kode lama `ubahDataPribadi`/`ubahFotoSaya` di `lib/data.ts` dihapus.
 

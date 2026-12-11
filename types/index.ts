@@ -106,6 +106,11 @@ export interface Employee {
   tanggalKeluar?: string;
   /** Tanggal lahir, YYYY-MM-DD (10 Des 2026). Kosong pada data lama. */
   tanggalLahir?: string;
+  /**
+   * Isian kolom tambahan dari Pengaturan fitur (11 Des 2026), per id kolom
+   * (mis. k_golongan_darah). Definisinya di pengaturanFitur/karyawan.
+   */
+  tambahan?: Record<string, string>;
   status: EmployeeStatus;
   bankName?: string;
   bankAccountNumber?: string;

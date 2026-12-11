@@ -14,41 +14,46 @@ import {
 } from "firebase/firestore";
 import { dbClient } from "@/lib/firebase";
 import type { Employee } from "@/types";
+import {
+  KANDIDAT_AJUAN,
+  SEMUA_KOLOM,
+  periksaNilaiTambahan,
+  type PengaturanKaryawan,
+} from "@/lib/pengaturan-fitur";
 
 /* =========================================================
    AJUAN PERUBAHAN DATA PRIBADI (5 Des 2026, permintaan Reinaldo)
    ---------------------------------------------------------
    Karyawan tidak lagi mengubah data pribadinya langsung. Perubahan
-   (panggilan, HP, alamat, rekening, foto) masuk ajuanDataKaryawan
+   (kolom yang dibuka di Pengaturan fitur; bawaannya panggilan, HP, alamat,
+   rekening, foto) masuk ajuanDataKaryawan
    berstatus MENUNGGU; data lama tetap dipakai sampai Finance (Firda)
    menyetujui. Ajuan milik sendiri tidak bisa disetujui sendiri: ajuan
    Finance disetujui Owner. Rules menegakkan semuanya.
 ========================================================= */
 
-export const FIELD_DATA_PRIBADI = [
-  "nickname",
-  "phone",
-  "address",
-  "bankName",
-  "bankAccountNumber",
-  "bankAccountName",
-  "profilePhotoUrl",
-  "profilePublicId",
-] as const;
+/** Kolom yang bisa muncul di ajuan; mana yang boleh ditentukan Pengaturan fitur (11 Des 2026). */
+export const FIELD_DATA_PRIBADI = KANDIDAT_AJUAN;
 
-export type FieldDataPribadi = (typeof FIELD_DATA_PRIBADI)[number];
-export type DataPribadi = Partial<Record<FieldDataPribadi, string>>;
+/** Kolom data biasa → teks; `tambahan` → isian kolom tambahan per id. */
+export interface IsiAjuan {
+  [k: string]: string | Record<string, string> | undefined;
+  tambahan?: Record<string, string>;
+}
 
-export const LABEL_FIELD: Record<FieldDataPribadi, string> = {
-  nickname: "Nama panggilan",
-  phone: "Nomor HP",
-  address: "Alamat",
-  bankName: "Nama bank",
-  bankAccountNumber: "Nomor rekening",
-  bankAccountName: "Rekening atas nama",
-  profilePhotoUrl: "Foto profil",
-  profilePublicId: "Foto profil (id)",
-};
+/** Nama kolom di layar. Kolom tambahan memakai awalan "tambahan.<id>". */
+export function labelKolomAjuan(k: string, p?: PengaturanKaryawan | null): string {
+  if (k.startsWith("tambahan.")) {
+    const id = k.slice("tambahan.".length);
+    return p?.kolomTambahan[id]?.label || id;
+  }
+  if (k === "profilePhotoUrl") return "Foto profil";
+  if (k === "profilePublicId") return "Foto profil (id)";
+  if (k === "bankName") return "Nama bank";
+  if (k === "bankAccountNumber") return "Nomor rekening";
+  if (k === "bankAccountName") return "Rekening atas nama";
+  return SEMUA_KOLOM.find((c) => c.field.includes(k))?.label || k;
+}
 
 export type StatusAjuanData = "MENUNGGU" | "DISETUJUI" | "DITOLAK" | "DIBATALKAN";
 
@@ -60,48 +65,69 @@ export interface AjuanData {
   diajukanOlehUid: string;
   diajukanOlehEmail: string;
   diajukanPada?: { toDate?: () => Date };
-  lama: DataPribadi;
-  baru: DataPribadi;
-  berubah: FieldDataPribadi[];
+  lama: IsiAjuan;
+  baru: IsiAjuan;
+  /** Nama kolom; kolom tambahan ditulis "tambahan.<id>". */
+  berubah: string[];
   diputuskanOleh?: string;
   diputuskanPada?: { toDate?: () => Date };
   alasanTolak?: string;
 }
 
-function nilai(e: Partial<Employee> | null | undefined, k: FieldDataPribadi): string {
+/** Nilai satu kolom di ajuan (untuk kolom tambahan: "tambahan.<id>"). */
+export function nilaiAjuan(isi: IsiAjuan | undefined, k: string): string {
+  if (!isi) return "";
+  if (k.startsWith("tambahan.")) return String(isi.tambahan?.[k.slice(9)] ?? "");
+  const v = isi[k];
+  return typeof v === "string" ? v : "";
+}
+
+/** Kolom di ajuan yang sekarang sudah dikunci Pengaturan fitur: ajuannya tidak bisa disetujui. */
+export function kolomAjuanTerkunci(a: AjuanData, p: PengaturanKaryawan): string[] {
+  const baru = a.baru || {};
+  const biasa = Object.keys(baru).filter((k) => k !== "tambahan" && !p.bolehAjukan.includes(k));
+  const tambahan = Object.keys(baru.tambahan || {})
+    .filter((id) => !p.tambahanBolehAjukan.includes(id))
+    .map((id) => `tambahan.${id}`);
+  return [...biasa, ...tambahan];
+}
+
+function nilai(e: Partial<Employee> | null | undefined, k: string): string {
   return String((e as Record<string, unknown> | null | undefined)?.[k] ?? "");
 }
 
 /**
- * Kirim ajuan. Hanya kolom yang berubah yang dimasukkan ke `baru`.
- * Ajuan lama yang masih menunggu dibatalkan, supaya selalu hanya satu.
+ * Kirim ajuan. Hanya kolom yang berubah DAN dibuka Pengaturan fitur yang
+ * dimasukkan ke `baru`. Ajuan lama yang masih menunggu dibatalkan, supaya
+ * selalu hanya satu.
  */
 export async function ajukanDataPribadi(opsi: {
   karyawan: Employee;
-  baru: DataPribadi;
+  baru: Record<string, string>;
+  tambahanBaru?: Record<string, string>;
+  pengaturan: PengaturanKaryawan;
   olehUid: string;
   olehEmail: string;
-}): Promise<FieldDataPribadi[]> {
-  const { karyawan } = opsi;
-  const bersih: DataPribadi = {};
-  const berubah: FieldDataPribadi[] = [];
-  const lama: DataPribadi = {};
+}): Promise<string[]> {
+  const { karyawan, pengaturan } = opsi;
+  const bersih: IsiAjuan = {};
+  const lama: IsiAjuan = {};
+  const berubah: string[] = [];
+  const boleh = (k: string) => pengaturan.bolehAjukan.includes(k);
 
-  const bank = (opsi.baru.bankName ?? nilai(karyawan, "bankName")).trim();
-  const nomor = (opsi.baru.bankAccountNumber ?? nilai(karyawan, "bankAccountNumber")).replace(/[^\d-]/g, "").trim();
-  const atasNama = (opsi.baru.bankAccountName ?? nilai(karyawan, "bankAccountName")).trim();
-  if ((bank || nomor || atasNama) && !(bank && nomor && atasNama)) {
-    throw new Error("Rekening harus lengkap: nama bank, nomor rekening, dan atas nama.");
+  const rapi: Record<string, string> = { ...opsi.baru };
+  if (boleh("bankName")) {
+    const bank = (opsi.baru.bankName ?? nilai(karyawan, "bankName")).trim();
+    const nomor = (opsi.baru.bankAccountNumber ?? nilai(karyawan, "bankAccountNumber")).replace(/[^\d-]/g, "").trim();
+    const atasNama = (opsi.baru.bankAccountName ?? nilai(karyawan, "bankAccountName")).trim();
+    if ((bank || nomor || atasNama) && !(bank && nomor && atasNama)) {
+      throw new Error("Rekening harus lengkap: nama bank, nomor rekening, dan atas nama.");
+    }
+    Object.assign(rapi, { bankName: bank, bankAccountNumber: nomor, bankAccountName: atasNama });
   }
-  const rapi: DataPribadi = {
-    ...opsi.baru,
-    bankName: bank,
-    bankAccountNumber: nomor,
-    bankAccountName: atasNama,
-  };
 
   FIELD_DATA_PRIBADI.forEach((k) => {
-    if (rapi[k] === undefined) return;
+    if (k === "rekeningDiubahSendiriPada" || !boleh(k) || rapi[k] === undefined) return;
     const v = String(rapi[k]).trim();
     if (v !== nilai(karyawan, k)) {
       bersih[k] = v;
@@ -109,6 +135,26 @@ export async function ajukanDataPribadi(opsi: {
       berubah.push(k);
     }
   });
+
+  const tBaru: Record<string, string> = {};
+  const tLama: Record<string, string> = {};
+  Object.entries(opsi.tambahanBaru || {}).forEach(([id, isian]) => {
+    const kolom = pengaturan.kolomTambahan[id];
+    if (!kolom || !pengaturan.tambahanBolehAjukan.includes(id)) return;
+    const v = String(isian ?? "").trim();
+    const galat = periksaNilaiTambahan(kolom, v);
+    if (galat) throw new Error(galat);
+    const sebelum = String(karyawan.tambahan?.[id] ?? "");
+    if (v !== sebelum) {
+      tBaru[id] = v;
+      tLama[id] = sebelum;
+      berubah.push(`tambahan.${id}`);
+    }
+  });
+  if (Object.keys(tBaru).length) {
+    bersih.tambahan = tBaru;
+    lama.tambahan = tLama;
+  }
   if (!berubah.length) return [];
 
   const db = dbClient();
@@ -182,10 +228,14 @@ export async function putuskanAjuanData(opsi: {
   const batch = writeBatch(db);
   const refAjuan = doc(db, "ajuanDataKaryawan", opsi.ajuan.id);
   if (opsi.setuju) {
-    const baru = opsi.ajuan.baru || {};
+    const { tambahan, ...baru } = opsi.ajuan.baru || {};
     const rekeningBerubah = ["bankName", "bankAccountNumber", "bankAccountName"].some((k) => k in baru);
+    // Kolom tambahan ditulis per kunci ("tambahan.<id>") supaya isian lain
+    // yang tidak diajukan tetap utuh.
+    const isiTambahan = Object.fromEntries(Object.entries(tambahan || {}).map(([id, v]) => [`tambahan.${id}`, v]));
     batch.update(doc(db, "employees", opsi.ajuan.employeeId), {
       ...baru,
+      ...isiTambahan,
       ...(rekeningBerubah ? { rekeningDiubahSendiriPada: serverTimestamp() } : {}),
       ajuanDataId: opsi.ajuan.id,
       updatedAt: serverTimestamp(),

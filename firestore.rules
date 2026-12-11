@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 25 — ditulis 11 Des 2026 pukul 11.06 WIB
+//  VERSI RULES: 26 — ditulis 11 Des 2026 pukul 11.12 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v26 11 Des 2026 11.12  pengaturan fitur karyawan (Bang Syam): pengaturanFitur/karyawan menentukan kolom data yang boleh DIAJUKAN karyawan (bawaan = daftar lama) + kolom tambahan (employees.tambahan); diubah Admin/Finance, wajib logPengaturanFitur (tambah-saja); ajuan data & penerapannya membaca pengaturan itu
 //   v25 11 Des 2026 11.06  [ADMIN PROYEK] apPengaturan/hariLibur: daftar tanggal merah untuk hitungan hari pemesanan PB; ditulis kasir() (Head Admin / Finance), maks 300 tanggal, diubahOleh = penulis
 //   v24 10 Des 2026 17.49  Owner boleh "Setujui langsung" cuti/izin orang lain di tahap mana pun (lewatiTahapOwner == true, diketahuiOleh & diperiksaOleh wajib terisi namanya) — cuti Firda (atasan Ko Freddy, Finance tak bisa memeriksa miliknya sendiri) tidak macet lagi
 //   v23 10 Des 2026 17.05  izin & sakit selesai di Finance (jenisAlurFinance): diketahui atasan -> DISETUJUI Finance/HR/Admin/Owner (final, tanpa periksa & Ko Freddy); izin/sakit milik Finance sendiri boleh langsung disetujui sendiri (setujuSendiri); Owner boleh MENCABUT izin/sakit yang sudah disetujui kapan saja (DIBATALKAN + dicabut)
@@ -450,7 +451,9 @@ service cloud.firestore {
         && d.name is string && d.name.size() > 0
         && d.nik is string && d.nik.size() == 16
         && d.position in ['MANDOR', 'TUKANG', 'KENEK', 'STAF', 'PIC']
-        && d.status in ['ACTIVE', 'INACTIVE'];
+        && d.status in ['ACTIVE', 'INACTIVE']
+        // Kolom tambahan dari Pengaturan fitur (11 Des 2026)
+        && (!d.keys().hasAny(['tambahan']) || (d.tambahan is map && d.tambahan.size() <= 60));
     }
 
     /** Proyek penugasan berjalan dari karyawan yang sedang login; '' bila tidak ada. */
@@ -476,6 +479,39 @@ service cloud.firestore {
     }
 
     /** Nominal potongan BPJS: hanya Finance (Firda) yang boleh mengubah (5 Des 2026). */
+    /**
+     * Semua kolom yang BISA dibuka untuk diajukan karyawan (11 Des 2026).
+     * Sama dengan KANDIDAT_AJUAN di lib/pengaturan-fitur.ts. NIK, nama,
+     * jabatan, gaji, dan iuran BPJS sengaja tidak ada di sini.
+     */
+    function kandidatAjuan() {
+      return fieldDataPribadi().concat(['tanggalLahir', 'jenisKelamin', 'npwp',
+              'bpjsKesehatan', 'bpjsKetenagakerjaan', 'statusPtkp']);
+    }
+
+    function jalurPengaturanKaryawan() {
+      return /databases/$(database)/documents/pengaturanFitur/karyawan;
+    }
+
+    /** Kolom yang boleh diajukan menurut Pengaturan fitur; tanpa dokumen = bawaan lama. */
+    function kolomBolehAjukan() {
+      return exists(jalurPengaturanKaryawan())
+        ? get(jalurPengaturanKaryawan()).data.get('bolehAjukan', fieldDataPribadi())
+        : fieldDataPribadi();
+    }
+
+    /** Id kolom tambahan (employees.tambahan) yang boleh diajukan karyawan. */
+    function tambahanBolehAjukan() {
+      return exists(jalurPengaturanKaryawan())
+        ? get(jalurPengaturanKaryawan()).data.get('tambahanBolehAjukan', [])
+        : [];
+    }
+
+    /** Kunci kolom tambahan yang berubah antara dua dokumen employees. */
+    function tambahanBerubah(baru, lama) {
+      return baru.get('tambahan', {}).diff(lama.get('tambahan', {})).affectedKeys();
+    }
+
     function fieldIuranBpjs() {
       return ['iuranBpjsKesehatan', 'iuranBpjsKetenagakerjaan', 'iuranBpjs'];
     }
@@ -529,8 +565,10 @@ service cloud.firestore {
             || !request.resource.data.diff(resource.data).affectedKeys().hasAny(fieldIuranBpjs()))
         // Data pribadi MILIK SENDIRI tidak diubah langsung, termasuk oleh
         // pengelola: wajib lewat ajuan yang disetujui orang lain (5 Des 2026).
+        // Sejak 11 Des 2026 daftarnya mengikuti Pengaturan fitur, termasuk kolom tambahan.
         && (employeeId != karyawanSaya()
-            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(fieldDataPribadi()));
+            || (!request.resource.data.diff(resource.data).affectedKeys().hasAny(kolomBolehAjukan())
+                && !tambahanBerubah(request.resource.data, resource.data).hasAny(tambahanBolehAjukan())));
 
       // Data pribadi karyawan TIDAK lagi diubah sendiri (5 Des 2026, permintaan
       // Reinaldo): karyawan mengajukan di ajuanDataKaryawan, lalu Finance
@@ -539,10 +577,11 @@ service cloud.firestore {
       // kolom data pribadi. Isinya dicocokkan di ajuanTerapkanSah().
       allow update: if (isFinance() || isOwner())
         && employeeId != karyawanSaya()
+        // Hanya kolom yang (masih) dibuka Pengaturan fitur (11 Des 2026). Ajuan
+        // yang memuat kolom yang sudah dikunci tidak bisa disetujui, cukup ditolak.
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['nickname', 'phone', 'address', 'profilePhotoUrl', 'profilePublicId',
-                       'bankName', 'bankAccountNumber', 'bankAccountName',
-                       'rekeningDiubahSendiriPada', 'ajuanDataId', 'updatedAt'])
+             .hasOnly(kolomBolehAjukan().concat(['tambahan', 'ajuanDataId', 'updatedAt']))
+        && tambahanBerubah(request.resource.data, resource.data).hasOnly(tambahanBolehAjukan())
         && request.resource.data.ajuanDataId is string
         && request.resource.data.ajuanDataId != resource.data.get('ajuanDataId', '')
         && getAfter(/databases/$(database)/documents/ajuanDataKaryawan/$(request.resource.data.ajuanDataId)).data.status == 'DISETUJUI'
@@ -559,8 +598,10 @@ service cloud.firestore {
     // Tidak ada yang bisa memutuskan ajuan miliknya sendiri.
     function ajuanDataIsiSah(d) {
       return d.employeeId is string && d.employeeId.size() > 0
-        && d.baru is map && d.baru.keys().hasOnly(fieldDataPribadi())
-        && d.lama is map && d.lama.keys().hasOnly(fieldDataPribadi())
+        && d.baru is map && d.baru.keys().hasOnly(kolomBolehAjukan().concat(['tambahan']))
+        && d.lama is map && d.lama.keys().hasOnly(kandidatAjuan().concat(['tambahan']))
+        && d.baru.get('tambahan', {}) is map
+        && d.baru.get('tambahan', {}).keys().hasOnly(tambahanBolehAjukan())
         && d.berubah is list;
     }
 
@@ -576,7 +617,16 @@ service cloud.firestore {
         && e.get('bankAccountNumber', '') == b.get('bankAccountNumber', e.get('bankAccountNumber', ''))
         && e.get('bankAccountName', '') == b.get('bankAccountName', e.get('bankAccountName', ''))
         && e.get('profilePhotoUrl', '') == b.get('profilePhotoUrl', e.get('profilePhotoUrl', ''))
-        && e.get('profilePublicId', '') == b.get('profilePublicId', e.get('profilePublicId', ''));
+        && e.get('profilePublicId', '') == b.get('profilePublicId', e.get('profilePublicId', ''))
+        && e.get('tanggalLahir', '') == b.get('tanggalLahir', e.get('tanggalLahir', ''))
+        && e.get('jenisKelamin', '') == b.get('jenisKelamin', e.get('jenisKelamin', ''))
+        && e.get('npwp', '') == b.get('npwp', e.get('npwp', ''))
+        && e.get('bpjsKesehatan', '') == b.get('bpjsKesehatan', e.get('bpjsKesehatan', ''))
+        && e.get('bpjsKetenagakerjaan', '') == b.get('bpjsKetenagakerjaan', e.get('bpjsKetenagakerjaan', ''))
+        && e.get('statusPtkp', '') == b.get('statusPtkp', e.get('statusPtkp', ''))
+        // Kolom tambahan: setiap isian di ajuan sudah tercatat persis di employees.
+        && e.get('tambahan', {}).diff(b.get('tambahan', {})).removedKeys().size() == 0
+        && e.get('tambahan', {}).diff(b.get('tambahan', {})).changedKeys().size() == 0;
     }
 
     match /ajuanDataKaryawan/{ajuanId} {
@@ -617,6 +667,45 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+    }
+
+    // ---------- Pengaturan fitur (11 Des 2026, permintaan Bang Syam) ----------
+    // Satu dokumen per tab; baru ada 'karyawan': kolom data yang boleh diajukan
+    // karyawan + definisi kolom tambahan. Diubah Admin/Finance, setiap
+    // perubahan wajib satu logPengaturanFitur di batch yang sama.
+    function pengaturanKaryawanSah(d) {
+      return d.keys().hasOnly(['bolehAjukan', 'kolomTambahan', 'tambahanBolehAjukan',
+                               'logId', 'diubahOleh', 'diubahOlehUid', 'updatedAt'])
+        && d.bolehAjukan is list && d.bolehAjukan.hasOnly(kandidatAjuan())
+        && d.kolomTambahan is map && d.kolomTambahan.size() <= 40
+        && d.tambahanBolehAjukan is list && d.tambahanBolehAjukan.hasOnly(d.kolomTambahan.keys())
+        && d.diubahOlehUid == request.auth.uid
+        && d.updatedAt == request.time;
+    }
+
+    match /pengaturanFitur/{id} {
+      // Karyawan perlu membacanya untuk form Data pribadi.
+      allow read: if pegawaiAktif();
+      allow create, update: if (isAdmin() || isFinance())
+        && id == 'karyawan'
+        && pengaturanKaryawanSah(request.resource.data)
+        && request.resource.data.logId is string && request.resource.data.logId.size() > 0
+        && (resource == null || request.resource.data.logId != resource.data.get('logId', ''))
+        && !exists(/databases/$(database)/documents/logPengaturanFitur/$(request.resource.data.logId))
+        && getAfter(/databases/$(database)/documents/logPengaturanFitur/$(request.resource.data.logId)).data.pengaturanId == id;
+      allow delete: if false;
+    }
+
+    // Jejak tambah-saja: tidak bisa diubah atau dihapus siapa pun.
+    match /logPengaturanFitur/{id} {
+      allow read: if isAdmin() || isFinance() || isOwner();
+      allow create: if (isAdmin() || isFinance())
+        && request.resource.data.olehUid == request.auth.uid
+        && request.resource.data.waktu == request.time
+        && request.resource.data.ringkasan is string
+        && request.resource.data.pengaturanId is string
+        && getAfter(/databases/$(database)/documents/pengaturanFitur/$(request.resource.data.pengaturanId)).data.logId == id;
+      allow update, delete: if false;
     }
 
     // ---------- employeePrivate (foto KTP) ----------

@@ -27,6 +27,27 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-11",
+    judul: "Pengaturan fitur: kolom data karyawan",
+    poin: [
+      {
+        teks: "Menu baru Sistem → Pengaturan fitur: atur kolom data mana yang boleh diajukan karyawan sendiri (centang = boleh, merah = terkunci), dengan Izinkan semua / Larang semua per kelompok dan tombol Kembalikan ke bawaan. Setiap perubahan tercatat di riwayat.",
+        peran: ["ADMIN", "FINANCE"],
+      },
+      {
+        teks: "Kolom tambahan (mis. golongan darah, ukuran seragam): dibuat di Pengaturan fitur, diisi di Data karyawan → Ubah data, dan bisa ditampilkan atau dibuka untuk diajukan karyawan.",
+        peran: ["ADMIN", "FINANCE"],
+      },
+      {
+        teks: "Ajuan data yang memuat kolom yang sudah dikunci tidak bisa disetujui; tolak dan minta karyawan mengajukan ulang.",
+        peran: ["FINANCE", "OWNER"],
+      },
+      {
+        teks: "Beranda → Data pribadi kini menampilkan kolom yang boleh Anda ajukan; yang terkunci tampil sebagai keterangan saja. Semua perubahan tetap menunggu persetujuan Finance.",
+      },
+    ],
+  },
+  {
     tanggal: "2026-12-10",
     judul: "Tanggal lahir dan foto NPWP di data karyawan",
     poin: [

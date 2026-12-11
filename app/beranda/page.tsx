@@ -1,18 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import Guard from "@/components/Guard";
 import Shell from "@/components/Shell";
 import Modal from "@/components/Modal";
 import FotoKaryawan from "@/components/FotoKaryawan";
 import PerluTindakan, { punyaTindakan } from "@/components/PerluTindakan";
-import { Field, Pesan } from "@/components/Field";
+import { Pesan } from "@/components/Field";
 import { useAuth } from "@/lib/auth";
 import { dbClient } from "@/lib/firebase";
 import { pantauAbsensiSaya, pantauBawahan } from "@/lib/data";
-import { ajukanDataPribadi, batalkanAjuanData, pantauAjuanSaya, type AjuanData } from "@/lib/data-ajuan-data";
+import FormDataPribadi from "@/components/FormDataPribadi";
+import { pantauPengaturanKaryawan } from "@/lib/data-pengaturan-fitur";
+import { normalPengaturanKaryawan, type PengaturanKaryawan } from "@/lib/pengaturan-fitur";
+import { batalkanAjuanData, pantauAjuanSaya, type AjuanData } from "@/lib/data-ajuan-data";
 import { ambilSaldo, pantauCutiBawahan, pantauPengajuan } from "@/lib/data-cuti";
 import { pantauSP } from "@/lib/data-sp";
 import { pantauAbsenBawahan, pantauAbsenKantor } from "@/lib/data-kantor";
@@ -20,10 +23,8 @@ import { masihBerlaku } from "@/lib/sp";
 import { sisaSakit, sisaTahunan, JENIS_CUTI } from "@/lib/cuti";
 import { hariSabtu, jadwalUntuk } from "@/lib/jadwal";
 import { jamEfektifKantor } from "@/lib/kantor";
-import { cloudinarySiap, unggahFoto } from "@/lib/cloudinary";
 import { hitungJam, jamDari, periksaSesi, tanggalHariIni, tanggalPendek } from "@/lib/absensi";
 import { jenisPekerja } from "@/lib/karyawan";
-import { FOLDER_PROFIL } from "@/lib/cloudinary";
 import type {
   AbsenKantor,
   Attendance,
@@ -86,16 +87,9 @@ function Isi() {
   const [pesan, setPesan] = useState<string | null>(null);
 
   const [buka, setBuka] = useState(false);
-  const [uNickname, setUNickname] = useState("");
-  const [uPhone, setUPhone] = useState("");
-  const [uAddress, setUAddress] = useState("");
-  const [uBank, setUBank] = useState("");
-  const [uRekening, setURekening] = useState("");
-  const [uAtasNama, setUAtasNama] = useState("");
   const [sibuk, setSibuk] = useState(false);
-  const berkas = useRef<HTMLInputElement>(null);
-  // Foto baru diunggah dulu, lalu ikut ajuan (belum mengganti foto sebelum disetujui)
-  const [fotoBaru, setFotoBaru] = useState<{ url: string; publicId: string } | null>(null);
+  // Kolom yang boleh diajukan (Pengaturan fitur, 11 Des 2026)
+  const [pengaturan, setPengaturan] = useState<PengaturanKaryawan>(() => normalPengaturanKaryawan(null));
   const [ajuanSaya, setAjuanSaya] = useState<AjuanData[]>([]);
   const ajuanMenunggu = ajuanSaya.find((a) => a.status === "MENUNGGU") || null;
   const ajuanTerakhir = ajuanSaya[0] || null;
@@ -127,6 +121,7 @@ function Isi() {
       pantauAbsenBawahan(employeeId, hariIni, hariIni, setAbsenBawahan, () => {}),
       pantauCutiBawahan(employeeId, setCutiBawahan, () => {}),
       pantauAjuanSaya(employeeId, setAjuanSaya),
+      pantauPengaturanKaryawan(setPengaturan),
     ];
     return () => lepas.forEach((f) => f());
   }, [employeeId, hariIni, muatKaryawan]);
@@ -448,13 +443,6 @@ function Isi() {
         <button
           className="kartu text-left hover:border-allegro-600"
           onClick={() => {
-            setUNickname(karyawan.nickname || "");
-            setUPhone(karyawan.phone || "");
-            setUAddress(karyawan.address || "");
-            setUBank(karyawan.bankName || "");
-            setURekening(karyawan.bankAccountNumber || "");
-            setUAtasNama(karyawan.bankAccountName || "");
-            setFotoBaru(null);
             setSalah(null);
             setBuka(true);
           }}
@@ -701,135 +689,18 @@ function Isi() {
             />
           )}
 
-          <div className="flex items-center gap-4">
-            <FotoKaryawan nama={karyawan.name} url={fotoBaru?.url || karyawan.profilePhotoUrl} px={64} />
-            <div>
-              <input
-                ref={berkas}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setSibuk(true);
-                  try {
-                    const hasil = await unggahFoto(file, FOLDER_PROFIL);
-                    setFotoBaru({ url: hasil.url, publicId: hasil.publicId });
-                  } catch (err) {
-                    setSalah(err instanceof Error ? err.message : "Foto gagal diunggah.");
-                  } finally {
-                    setSibuk(false);
-                    if (berkas.current) berkas.current.value = "";
-                  }
-                }}
-              />
-              <button
-                className="btn-ringan"
-                disabled={sibuk || !cloudinarySiap()}
-                onClick={() => berkas.current?.click()}
-              >
-                Ganti foto profil
-              </button>
-              {fotoBaru && <p className="mt-1 text-xs text-muted">Foto baru ikut diajukan saat Ajukan perubahan.</p>}
-            </div>
-          </div>
-
-          <Field label="Nama panggilan">
-            <input
-              className="input-dasar"
-              value={uNickname}
-              onChange={(e) => setUNickname(e.target.value)}
-            />
-          </Field>
-
-          <Field label="Nomor HP">
-            <input
-              className="input-dasar"
-              inputMode="tel"
-              value={uPhone}
-              onChange={(e) => setUPhone(e.target.value)}
-            />
-          </Field>
-
-          <Field label="Alamat">
-            <textarea
-              className="input-dasar"
-              rows={3}
-              value={uAddress}
-              onChange={(e) => setUAddress(e.target.value)}
-            />
-          </Field>
-
-          <div className="rounded-lg border border-line p-4">
-            <p className="mb-1 text-sm font-medium text-ink">Rekening penerima gaji</p>
-            <p className="mb-3 text-xs text-muted">
-              Isi sesuai buku tabungan. Gaji ditransfer ke rekening ini, jadi periksa angkanya dua kali. Setiap
-              perubahan perlu disetujui Finance dan tercatat waktunya.
-            </p>
-            <div className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Nama bank">
-                  <input className="input-dasar" value={uBank} onChange={(e) => setUBank(e.target.value)} placeholder="BCA" />
-                </Field>
-                <Field label="Nomor rekening">
-                  <input
-                    className="input-dasar"
-                    inputMode="numeric"
-                    value={uRekening}
-                    onChange={(e) => setURekening(e.target.value.replace(/[^\d-]/g, ""))}
-                  />
-                </Field>
-              </div>
-              <Field label="Atas nama" bantuan="Nama pemilik rekening persis seperti di buku tabungan.">
-                <input className="input-dasar" value={uAtasNama} onChange={(e) => setUAtasNama(e.target.value)} />
-              </Field>
-            </div>
-          </div>
-
-          <div className="rounded-lg bg-surface p-3 text-xs text-muted">
-            <p className="font-semibold text-ink">Yang hanya bisa diubah Admin</p>
-            <p className="mt-1">
-              Nama lengkap, NIK, jabatan, divisi, jadwal kerja, dan tarif. Kalau ada yang keliru, hubungi HR.
-            </p>
-          </div>
-
-          <button
-            className="btn-utama w-full"
-            disabled={sibuk}
-            onClick={async () => {
-              setSalah(null);
-              setSibuk(true);
-              try {
-                const berubah = await ajukanDataPribadi({
-                  karyawan,
-                  baru: {
-                    nickname: uNickname,
-                    phone: uPhone,
-                    address: uAddress,
-                    bankName: uBank,
-                    bankAccountNumber: uRekening,
-                    bankAccountName: uAtasNama,
-                    ...(fotoBaru ? { profilePhotoUrl: fotoBaru.url, profilePublicId: fotoBaru.publicId } : {}),
-                  },
-                  olehUid: user?.uid || "",
-                  olehEmail: user?.email || "",
-                });
+          {buka && (
+            <FormDataPribadi
+              karyawan={karyawan}
+              pengaturan={pengaturan}
+              olehUid={user?.uid || ""}
+              olehEmail={user?.email || ""}
+              onTerkirim={(p) => {
                 setBuka(false);
-                setPesan(
-                  berubah.length
-                    ? "Perubahan data terkirim dan menunggu persetujuan Finance."
-                    : "Tidak ada data yang berubah."
-                );
-              } catch (e) {
-                setSalah(e instanceof Error ? e.message : "Data gagal disimpan.");
-              } finally {
-                setSibuk(false);
-              }
-            }}
-          >
-            {sibuk ? "Menyimpan…" : "Ajukan perubahan"}
-          </button>
+                setPesan(p);
+              }}
+            />
+          )}
         </div>
       </Modal>
     </>

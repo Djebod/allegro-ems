@@ -28,6 +28,13 @@ import {
   ubahNikKaryawan,
 } from "@/lib/data";
 import { useAuth } from "@/lib/auth";
+import { pantauPengaturanKaryawan } from "@/lib/data-pengaturan-fitur";
+import {
+  normalPengaturanKaryawan,
+  periksaNilaiTambahan,
+  urutanTambahan,
+  type PengaturanKaryawan,
+} from "@/lib/pengaturan-fitur";
 import { posisiLapangan } from "@/lib/karyawan";
 import { FOLDER_KTP, FOLDER_NPWP, FOLDER_PROFIL } from "@/lib/cloudinary";
 import { bacaAngka, keRupiah, rupiahPenuh } from "@/lib/rupiah";
@@ -94,6 +101,9 @@ function Isi({ kode }: { kode: string }) {
   const dataSendiri = !!profile?.employeeId && profile.employeeId === kode;
   /** NIK dibetulkan pengelola data karyawan (Admin/Finance), bukan miliknya sendiri. */
   const bolehNik = (profile?.role === "ADMIN" || profile?.role === "FINANCE") && !dataSendiri;
+  /** Kolom tambahan & kolom yang boleh diajukan (Pengaturan fitur, 11 Des 2026). */
+  const [pengaturan, setPengaturan] = useState<PengaturanKaryawan>(() => normalPengaturanKaryawan(null));
+  const tambahanAktif = urutanTambahan(pengaturan).filter(([, k]) => k.aktif);
   const [bukaTarif, setBukaTarif] = useState(false);
   const [bukaTugas, setBukaTugas] = useState(false);
   const [salah, setSalah] = useState<string | null>(null);
@@ -126,6 +136,8 @@ function Isi({ kode }: { kode: string }) {
     setKaryawan(data);
     setLokasiAbsen(data?.lokasiAbsenProyekIds || []);
   }
+
+  useEffect(() => pantauPengaturanKaryawan(setPengaturan), []);
 
   useEffect(() => {
     muatKaryawan().finally(() => setMemuat(false));
@@ -391,6 +403,12 @@ function Isi({ kode }: { kode: string }) {
               </dd>
             ) : null}
           </div>
+          {tambahanAktif.map(([id, k]) => (
+            <div key={id}>
+              <dt className="text-muted">{k.label}</dt>
+              <dd className="font-medium text-ink">{karyawan.tambahan?.[id] || "—"}</dd>
+            </div>
+          ))}
         </dl>
 
         <div className="mt-5 grid gap-6 sm:grid-cols-3">
@@ -998,6 +1016,47 @@ function Isi({ kode }: { kode: string }) {
             </div>
           </div>
 
+          {tambahanAktif.length > 0 && (
+            <div className="rounded-lg border border-line p-4">
+              <p className="mb-3 text-sm font-medium text-ink">Data lainnya</p>
+              {dataSendiri && pengaturan.tambahanBolehAjukan.length > 0 && (
+                <p className="mb-2 text-xs text-muted">
+                  Kolom yang boleh diajukan karyawan, untuk data Anda sendiri, diubah lewat Beranda → Data pribadi.
+                </p>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                {tambahanAktif.map(([id, k]) => {
+                  const v = uData.tambahan?.[id] || "";
+                  const kunci = dataSendiri && pengaturan.tambahanBolehAjukan.includes(id);
+                  const set = (x: string) => setUData({ ...uData, tambahan: { ...(uData.tambahan || {}), [id]: x } });
+                  return (
+                    <Field key={id} label={k.label}>
+                      {k.jenis === "PILIHAN" ? (
+                        <select className="input-dasar" value={v} disabled={kunci} onChange={(e) => set(e.target.value)}>
+                          <option value="">—</option>
+                          {(k.pilihan || []).map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          className="input-dasar"
+                          type={k.jenis === "TANGGAL" ? "date" : "text"}
+                          inputMode={k.jenis === "ANGKA" ? "decimal" : undefined}
+                          disabled={kunci}
+                          value={v}
+                          onChange={(e) => set(e.target.value)}
+                        />
+                      )}
+                    </Field>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="rounded-lg border border-line p-4">
             <p className="mb-3 text-sm font-medium text-ink">Rekening karyawan</p>
             {dataSendiri && (
@@ -1040,13 +1099,23 @@ function Isi({ kode }: { kode: string }) {
               if (!uData.name?.trim()) return setSalah("Nama wajib diisi.");
               const nikBerubah = bolehNik && (uData.nik || "") !== (karyawan?.nik || "");
               if (nikBerubah && !/^\d{16}$/.test(uData.nik || "")) return setSalah("NIK harus 16 angka.");
+              for (const [id, k] of tambahanAktif) {
+                const galat = periksaNilaiTambahan(k, uData.tambahan?.[id] || "");
+                if (galat) return setSalah(galat);
+              }
               setMenyimpan(true);
               try {
                 // NIK lebih dulu: kalau ternyata dobel, data lain belum tersentuh.
                 if (nikBerubah) {
                   await ubahNikKaryawan(kode, uData.nik || "", karyawan?.nik || "", profile?.email || "");
                 }
-                await ubahKaryawan(kode, {
+                // Data sendiri: kolom yang dibuka Pengaturan fitur hanya lewat ajuan,
+                // jadi nilainya dikembalikan ke yang tersimpan (rules menolak bila berubah).
+                const tambahanKirim: Record<string, string> = { ...(karyawan?.tambahan || {}) };
+                Object.entries(uData.tambahan || {}).forEach(([id, v]) => {
+                  if (!(dataSendiri && pengaturan.tambahanBolehAjukan.includes(id))) tambahanKirim[id] = String(v).trim();
+                });
+                const isiUbah: Partial<Employee> = {
                   name: uData.name.trim(),
                   // Data pribadi milik SENDIRI tidak diubah dari sini: wajib lewat
                   // Beranda → Data pribadi dan disetujui orang lain (5 Des 2026).
@@ -1093,7 +1162,14 @@ function Isi({ kode }: { kode: string }) {
                         bankAccountNumber: uData.bankAccountNumber || "",
                         bankAccountName: uData.bankAccountName || "",
                       }),
-                });
+                  ...(Object.keys(tambahanKirim).length ? { tambahan: tambahanKirim } : {}),
+                };
+                if (dataSendiri) {
+                  pengaturan.bolehAjukan.forEach((f) => {
+                    delete (isiUbah as Record<string, unknown>)[f];
+                  });
+                }
+                await ubahKaryawan(kode, isiUbah);
                 // Tanggal masuk berubah → jatah cuti tahun ini ikut dihitung ulang
                 let catatanCuti = "";
                 if ((uData.joinDate || "") !== (karyawan?.joinDate || "")) {

@@ -7,12 +7,15 @@ import Modal from "@/components/Modal";
 import { Field, Pesan } from "@/components/Field";
 import { useAuth } from "@/lib/auth";
 import {
-  LABEL_FIELD,
+  kolomAjuanTerkunci,
+  labelKolomAjuan,
+  nilaiAjuan,
   pantauSemuaAjuan,
   putuskanAjuanData,
   type AjuanData,
-  type FieldDataPribadi,
 } from "@/lib/data-ajuan-data";
+import { pantauPengaturanKaryawan } from "@/lib/data-pengaturan-fitur";
+import { normalPengaturanKaryawan, type PengaturanKaryawan } from "@/lib/pengaturan-fitur";
 
 /* Persetujuan perubahan data pribadi karyawan (5 Des 2026): Finance (Firda),
    Owner sebagai cadangan untuk ajuan milik Finance. Rules menolak menyetujui
@@ -39,11 +42,11 @@ function teksWaktu(w?: { toDate?: () => Date }): string {
 }
 
 /** Kolom yang ditampilkan (id foto disembunyikan; cukup gambarnya). */
-function kolomTampil(a: AjuanData): FieldDataPribadi[] {
-  return (a.berubah || Object.keys(a.baru || {})).filter((k) => k !== "profilePublicId") as FieldDataPribadi[];
+function kolomTampil(a: AjuanData): string[] {
+  return (a.berubah || Object.keys(a.baru || {})).filter((k) => k !== "profilePublicId");
 }
 
-function Nilai({ k, v }: { k: FieldDataPribadi; v?: string }) {
+function Nilai({ k, v }: { k: string; v?: string }) {
   if (!v) return <span className="text-muted">(kosong)</span>;
   if (k === "profilePhotoUrl")
     // eslint-disable-next-line @next/next/no-img-element
@@ -61,6 +64,9 @@ function Isi() {
   const [sibuk, setSibuk] = useState(false);
   const [tolak, setTolak] = useState<AjuanData | null>(null);
   const [alasan, setAlasan] = useState("");
+  const [pengaturan, setPengaturan] = useState<PengaturanKaryawan>(() => normalPengaturanKaryawan(null));
+
+  useEffect(() => pantauPengaturanKaryawan(setPengaturan), []);
 
   useEffect(
     () =>
@@ -175,12 +181,12 @@ function Isi() {
                 <tbody>
                   {kolomTampil(a).map((k) => (
                     <tr key={k}>
-                      <td className="font-semibold text-ink">{LABEL_FIELD[k]}</td>
+                      <td className="font-semibold text-ink">{labelKolomAjuan(k, pengaturan)}</td>
                       <td>
-                        <Nilai k={k} v={a.lama?.[k]} />
+                        <Nilai k={k} v={nilaiAjuan(a.lama, k)} />
                       </td>
                       <td className="font-semibold text-ink">
-                        <Nilai k={k} v={a.baru?.[k]} />
+                        <Nilai k={k} v={nilaiAjuan(a.baru, k)} />
                       </td>
                     </tr>
                   ))}
@@ -188,6 +194,16 @@ function Isi() {
               </table>
             </div>
 
+            {a.status === "MENUNGGU" && kolomAjuanTerkunci(a, pengaturan).length > 0 && (
+              <div className="mt-3">
+                <Pesan
+                  jenis="gagal"
+                  isi={`Kolom ${kolomAjuanTerkunci(a, pengaturan)
+                    .map((k) => labelKolomAjuan(k, pengaturan))
+                    .join(", ")} sudah dikunci di Pengaturan fitur sejak ajuan ini dikirim. Ajuan ini tidak bisa disetujui; tolak dan minta karyawan mengajukan ulang, atau buka lagi kolomnya.`}
+                />
+              </div>
+            )}
             {a.status === "MENUNGGU" ? (
               milikSendiri(a) ? (
                 <p className="mt-3 text-xs text-muted">Ajuan data Anda sendiri — disetujui oleh Owner.</p>
@@ -203,7 +219,11 @@ function Isi() {
                   >
                     Tolak
                   </button>
-                  <button className="btn-utama flex-1" disabled={sibuk} onClick={() => setujui(a)}>
+                  <button
+                    className="btn-utama flex-1"
+                    disabled={sibuk || kolomAjuanTerkunci(a, pengaturan).length > 0}
+                    onClick={() => setujui(a)}
+                  >
                     Setujui
                   </button>
                 </div>
@@ -239,7 +259,7 @@ export default function HalamanAjuanData() {
     <Guard izinkan={["FINANCE", "OWNER"]}>
       <Shell
         judul="Ajuan Data Karyawan"
-        keterangan="Perubahan data pribadi dari karyawan (HP, alamat, rekening, foto) baru berlaku setelah disetujui."
+        keterangan="Perubahan data pribadi dari karyawan baru berlaku setelah disetujui. Kolom yang boleh diajukan diatur di Pengaturan fitur."
         lebar
       >
         <Isi />
