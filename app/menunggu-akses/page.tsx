@@ -1,11 +1,22 @@
 "use client";
 
 import Image from "next/image";
-import { useAuth } from "@/lib/auth";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { berandaUntuk, useAuth } from "@/lib/auth";
 
 export default function MenungguAkses() {
   const { profile, user, keluar } = useAuth();
   const nonaktif = profile?.status === "INACTIVE";
+  const router = useRouter();
+
+  // Halaman ini dulu tidak pernah berpindah sendiri: tab yang terbuka sebelum
+  // peran diberikan (11 Des 2026, laptop Firda) tetap "Menunggu persetujuan"
+  // walaupun akunnya sudah Finance. Kalau perannya sudah ada, langsung pindah.
+  const tujuan = profile && profile.status === "ACTIVE" ? berandaUntuk(profile.role) : null;
+  useEffect(() => {
+    if (tujuan && tujuan !== "/menunggu-akses") router.replace(tujuan);
+  }, [tujuan, router]);
 
   return (
     <div className="grid min-h-screen place-items-center px-4 py-10">
