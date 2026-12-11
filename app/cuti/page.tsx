@@ -176,9 +176,13 @@ function Isi() {
 
     setSibuk(true);
     try {
+      // Karyawan biasa tidak boleh membaca cuti rekan satu divisi (rules
+      // leaveRequests), sehingga pencarian ini ditolak "Missing or insufficient
+      // permissions" dan pengajuannya gagal terkirim (Tresha, 11 Des 2026).
+      // Ini hanya peringatan, jadi kalau tidak bisa dibaca dilewati saja.
       const beririsan = berbasisJam
         ? []
-        : await pengajuanBeririsan(karyawan.divisi || "", mulai, selesai, employeeId);
+        : await pengajuanBeririsan(karyawan.divisi || "", mulai, selesai, employeeId).catch(() => []);
 
       const hasil = periksaPengajuan({
         jenis,
