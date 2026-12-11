@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 24 — ditulis 10 Des 2026 pukul 17.49 WIB
+//  VERSI RULES: 25 — ditulis 11 Des 2026 pukul 11.06 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v25 11 Des 2026 11.06  [ADMIN PROYEK] apPengaturan/hariLibur: daftar tanggal merah untuk hitungan hari pemesanan PB; ditulis kasir() (Head Admin / Finance), maks 300 tanggal, diubahOleh = penulis
 //   v24 10 Des 2026 17.49  Owner boleh "Setujui langsung" cuti/izin orang lain di tahap mana pun (lewatiTahapOwner == true, diketahuiOleh & diperiksaOleh wajib terisi namanya) — cuti Firda (atasan Ko Freddy, Finance tak bisa memeriksa miliknya sendiri) tidak macet lagi
 //   v23 10 Des 2026 17.05  izin & sakit selesai di Finance (jenisAlurFinance): diketahui atasan -> DISETUJUI Finance/HR/Admin/Owner (final, tanpa periksa & Ko Freddy); izin/sakit milik Finance sendiri boleh langsung disetujui sendiri (setujuSendiri); Owner boleh MENCABUT izin/sakit yang sudah disetujui kapan saja (DIBATALKAN + dicabut)
 //   v22 10 Des 2026 16.35  bypass Owner/direksi: cuti milik Owner sendiri (mis. Ko Freddy) boleh langsung DISETUJUI tanpa diketahui atasan / diperiksa Finance, wajib bertanda bypassOwner, diputuskanPada = jam server (leaveRequests)
@@ -2477,6 +2478,15 @@ service cloud.firestore {
       allow read: if wargaProyek();
       // Hanya dokumen `kebijakan` yang dikenal. Batas diubah atasan; blok pelimpahan hanya
       // boleh disentuh Direksi / Super Admin dan `oleh` wajib si Direksi itu sendiri.
+      // Dokumen `hariLibur` (v25, 11 Des 2026): tanggal merah untuk hitungan hari
+      // pemesanan PB, diisi Reinaldo (Head Admin) atau Firda (Finance) = kasir().
+      allow create, update: if docId == 'hariLibur'
+        && kasir()
+        && request.resource.data.keys().hasOnly(['tanggal', 'diubahOleh', 'diubahPada'])
+        && request.resource.data.tanggal is list
+        && request.resource.data.tanggal.size() <= 300
+        && request.resource.data.diubahOleh == emailUser()
+        && request.resource.data.diubahPada == request.time;
       allow create, update: if docId == 'kebijakan'
         && atasanProyek()
         && request.resource.data.batasDireksi is number
