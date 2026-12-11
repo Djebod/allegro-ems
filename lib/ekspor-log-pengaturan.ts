@@ -16,7 +16,7 @@ export interface BarisLogEkspor {
   tanggal: string;
 }
 
-export async function ekspor(baris: BarisLogEkspor[], namaTab: Record<string, string>) {
+export async function ekspor(baris: BarisLogEkspor[], namaTab: Record<string, string>, aplikasi: string) {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "Allegro Global Construction";
@@ -33,7 +33,7 @@ export async function ekspor(baris: BarisLogEkspor[], namaTab: Record<string, st
   ws.columns = KOLOM.map(({ key, width }) => ({ key, width }));
 
   ws.mergeCells(1, 1, 1, KOLOM.length);
-  ws.getCell(1, 1).value = "PT ALLEGRO GLOBAL CONSTRUCTION — Riwayat Pengaturan Fitur";
+  ws.getCell(1, 1).value = `PT ALLEGRO GLOBAL CONSTRUCTION — Log Pengaturan Fitur ${aplikasi.replace("-", " ")}`;
   ws.getCell(1, 1).font = { size: 14, bold: true, color: { argb: TEAL } };
   ws.mergeCells(2, 1, 2, KOLOM.length);
   ws.getCell(2, 1).value = `Diunduh ${new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} · ${baris.length} perubahan`;
@@ -67,7 +67,7 @@ export async function ekspor(baris: BarisLogEkspor[], namaTab: Record<string, st
   const tautan = document.createElement("a");
   tautan.href = URL.createObjectURL(berkas);
   const hari = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-  tautan.download = `Riwayat-Pengaturan-Fitur-${hari}.xlsx`;
+  tautan.download = `Log-Pengaturan-${aplikasi}-${hari}.xlsx`;
   tautan.click();
   URL.revokeObjectURL(tautan.href);
 }

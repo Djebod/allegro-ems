@@ -1,6 +1,6 @@
 "use client";
 
-import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, writeBatch } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
 import { dbClient } from "@/lib/firebase";
 import {
   normalPengaturanKaryawan,
@@ -40,10 +40,25 @@ export function pantauPengaturanKaryawan(onData: (p: PengaturanKaryawan) => void
   );
 }
 
-export function pantauLogPengaturan(onData: (l: LogPengaturanFitur[]) => void, onGagal: () => void) {
+/**
+ * Log satu tab (EMS = "karyawan", Allegro Project = "proyek"). Disaring
+ * dengan satu kesamaan dan diurutkan di browser, supaya tidak butuh
+ * composite index (CLAUDE.md 5.1e). Perubahan pengaturan jarang, jadi
+ * jumlahnya kecil.
+ */
+export function pantauLogPengaturan(
+  pengaturanId: string,
+  onData: (l: LogPengaturanFitur[]) => void,
+  onGagal: () => void
+) {
   return onSnapshot(
-    query(collection(dbClient(), "logPengaturanFitur"), orderBy("waktu", "desc"), limit(1000)),
-    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LogPengaturanFitur, "id">) }))),
+    query(collection(dbClient(), "logPengaturanFitur"), where("pengaturanId", "==", pengaturanId)),
+    (snap) =>
+      onData(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<LogPengaturanFitur, "id">) }))
+          .sort((a, b) => (b.waktu?.toDate?.()?.getTime() || 0) - (a.waktu?.toDate?.()?.getTime() || 0))
+      ),
     onGagal
   );
 }

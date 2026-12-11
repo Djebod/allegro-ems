@@ -12,6 +12,8 @@ export interface ItemMenu {
   label: string;
   href: string;
   peran: Role[];
+  /** Tampil menjorok di bawah menu sebelumnya (sub-halaman). */
+  sub?: boolean;
 }
 
 export interface GrupMenu {
@@ -104,6 +106,9 @@ export const MENU: GrupMenu[] = [
       { label: "Hak akses", href: "/admin/hak-akses", peran: ["ADMIN"] },
       // Kolom data yang boleh diajukan karyawan + kolom tambahan (11 Des 2026).
       { label: "Pengaturan fitur", href: "/admin/pengaturan-fitur", peran: ["ADMIN", "FINANCE"] },
+      // Riwayat Pengaturan fitur dipisah per aplikasi (permintaan Bang Syam, 11 Des 2026).
+      { label: "Log EMS", href: "/admin/pengaturan-fitur/log-ems", peran: ["ADMIN", "FINANCE"], sub: true },
+      { label: "Log Allegro Project", href: "/admin/pengaturan-fitur/log-allegro", peran: ["ADMIN", "FINANCE"], sub: true },
     ],
   },
   {
@@ -267,5 +272,6 @@ export function menuAktif(pathname: string, href: string): boolean {
   if (href === "/lembur" && pathname.startsWith("/lembur/kelola")) return false;
   if (href === "/izin-keluar" && pathname.startsWith("/izin-keluar/kelola")) return false;
   if (href === "/absensi-kantor" && pathname.startsWith("/absensi-kantor/rekap")) return false;
+  if (href === "/admin/pengaturan-fitur" && pathname.startsWith("/admin/pengaturan-fitur/log-")) return false;
   return pathname.startsWith(`${href}/`);
 }

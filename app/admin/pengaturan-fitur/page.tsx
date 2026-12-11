@@ -6,7 +6,7 @@ import Shell from "@/components/Shell";
 import Modal from "@/components/Modal";
 import { Field, Pesan } from "@/components/Field";
 import TabIzinProyek from "@/components/TabIzinProyek";
-import RiwayatPengaturanFitur from "@/components/RiwayatPengaturanFitur";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import {
   pantauPengaturanKaryawan,
@@ -385,7 +385,15 @@ function Isi() {
         </>
       )}
 
-      <RiwayatPengaturanFitur />
+      <div className="kartu flex flex-wrap items-center gap-3 !p-4 text-sm">
+        <span className="text-muted">Setiap Simpan tercatat siapa yang mengubah dan kapan. Lihat riwayatnya:</span>
+        <Link href="/admin/pengaturan-fitur/log-ems" className="btn-ringan">
+          Log EMS
+        </Link>
+        <Link href="/admin/pengaturan-fitur/log-allegro" className="btn-ringan">
+          Log Allegro Project
+        </Link>
+      </div>
 
       <Modal judul={form?.id ? "Ubah kolom tambahan" : "Kolom tambahan baru"} terbuka={!!form} onTutup={() => setForm(null)}>
         {form && (

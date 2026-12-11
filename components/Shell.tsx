@@ -247,12 +247,17 @@ function MenuSamping({ onPilih }: { onPilih?: () => void }) {
                         href={i.href}
                         onClick={onPilih}
                         className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                          i.sub ? "ml-3" : ""
+                        } ${
                           aktif
                             ? "bg-kuning-400 font-semibold text-allegro-800 shadow-sm"
                             : "text-allegro-100 hover:bg-white/10 hover:text-white"
                         }`}
                       >
-                        <span className="truncate">{i.label}</span>
+                        <span className="truncate">
+                          {i.sub && <span className="mr-1 opacity-60">↳</span>}
+                          {i.label}
+                        </span>
                         {aktif && (
                           <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-allegro-800" />
                         )}

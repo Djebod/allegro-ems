@@ -31,7 +31,7 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     judul: "Pengaturan fitur: kolom data karyawan dan hak Allegro Project",
     poin: [
       {
-        teks: "Riwayat Pengaturan fitur kini bisa dicari (nama, email, kolom, hak, peran, tanggal), disaring per tab dan rentang tanggal, dibuka rinciannya satu per satu, dan diunduh sebagai Excel. Setiap perubahan tercatat siapa yang mengubah dan kapan.",
+        teks: "Riwayat Pengaturan fitur dipisah jadi dua sub-menu: Log EMS (kolom data karyawan) dan Log Allegro Project (hak di Allegro Project). Keduanya bisa dicari (nama, email, kolom, hak, peran, tanggal), disaring rentang tanggal, dibuka rinciannya, dan diunduh sebagai Excel. Setiap perubahan tercatat siapa yang mengubah dan kapan.",
         peran: ["ADMIN", "FINANCE"],
       },
       {

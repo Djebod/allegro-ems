@@ -23,22 +23,25 @@ function teksWaktu(d?: Date): string {
 
 const SARINGAN_KOSONG: SaringanLog = { kata: "", tab: "", dari: "", sampai: "" };
 
-export default function RiwayatPengaturanFitur() {
+/** `tab` = "karyawan" (log EMS) atau "proyek" (log Allegro Project). */
+export default function RiwayatPengaturanFitur({ tab }: { tab: "karyawan" | "proyek" }) {
   const [log, setLog] = useState<LogPengaturanFitur[]>([]);
   const [gagal, setGagal] = useState(false);
-  const [s, setS] = useState<SaringanLog>(SARINGAN_KOSONG);
+  const kosong: SaringanLog = { ...SARINGAN_KOSONG, tab };
+  const [s, setS] = useState<SaringanLog>(kosong);
   const [buka, setBuka] = useState<string | null>(null);
 
   useEffect(
     () =>
       pantauLogPengaturan(
+        tab,
         (l) => {
           setLog(l);
           setGagal(false);
         },
         () => setGagal(true)
       ),
-    []
+    [tab]
   );
 
   const baris = useMemo(
@@ -51,7 +54,7 @@ export default function RiwayatPengaturanFitur() {
   );
   const tampil = useMemo(() => baris.filter((r) => cocokLog(r, s)), [baris, s]);
   const pengubah = useMemo(() => [...new Set(log.map((r) => r.olehNama || r.olehEmail))].filter(Boolean), [log]);
-  const disaring = JSON.stringify(s) !== JSON.stringify(SARINGAN_KOSONG);
+  const disaring = JSON.stringify(s) !== JSON.stringify(kosong);
 
   return (
     <section className="kartu">
@@ -60,15 +63,17 @@ export default function RiwayatPengaturanFitur() {
           <h2 className="text-lg font-bold text-ink">Riwayat perubahan</h2>
           <p className="mt-1 text-xs text-muted">
             Setiap Simpan tercatat: kapan, siapa, dan apa yang berubah. Tidak bisa diubah atau dihapus siapa pun.
-            Menampilkan 1.000 perubahan terakhir.
+            {tab === "proyek"
+              ? "Berisi perubahan hak di aplikasi Allegro Project."
+              : "Berisi perubahan kolom data karyawan dan kolom tambahan di EMS."}
           </p>
         </div>
-        <button className="btn-ringan" disabled={!tampil.length} onClick={() => ekspor(tampil, NAMA_TAB)}>
+        <button className="btn-ringan" disabled={!tampil.length} onClick={() => ekspor(tampil, NAMA_TAB, tab === "proyek" ? "Allegro-Project" : "EMS")}>
           Unduh Excel
         </button>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <input
           className="input-dasar lg:col-span-2"
           placeholder="Cari: nama, email, kolom, hak, peran, tanggal"
@@ -82,14 +87,6 @@ export default function RiwayatPengaturanFitur() {
             <option key={p} value={p} />
           ))}
         </datalist>
-        <select className="input-dasar" value={s.tab} onChange={(e) => setS({ ...s, tab: e.target.value })} aria-label="Tab">
-          <option value="">Semua tab</option>
-          {Object.entries(NAMA_TAB).map(([id, n]) => (
-            <option key={id} value={id}>
-              {n}
-            </option>
-          ))}
-        </select>
         <input type="date" className="input-dasar" value={s.dari} onChange={(e) => setS({ ...s, dari: e.target.value })} aria-label="Dari tanggal" title="Dari tanggal" />
         <input type="date" className="input-dasar" value={s.sampai} onChange={(e) => setS({ ...s, sampai: e.target.value })} aria-label="Sampai tanggal" title="Sampai tanggal" />
       </div>
@@ -98,7 +95,7 @@ export default function RiwayatPengaturanFitur() {
           {tampil.length} dari {log.length} perubahan
         </span>
         {disaring && (
-          <button className="text-allegro-700 underline" onClick={() => setS(SARINGAN_KOSONG)}>
+          <button className="text-allegro-700 underline" onClick={() => setS(kosong)}>
             Hapus saringan
           </button>
         )}
@@ -112,7 +109,6 @@ export default function RiwayatPengaturanFitur() {
             <tr>
               <th>Waktu</th>
               <th>Diubah oleh</th>
-              <th>Tab</th>
               <th>Perubahan</th>
             </tr>
           </thead>
@@ -128,7 +124,6 @@ export default function RiwayatPengaturanFitur() {
                     <br />
                     <small className="text-muted">{r.olehEmail}</small>
                   </td>
-                  <td className="whitespace-nowrap">{NAMA_TAB[r.pengaturanId] || r.pengaturanId}</td>
                   <td>
                     {terbuka && rinci ? (
                       <ul className="list-disc space-y-0.5 pl-4">
@@ -150,7 +145,7 @@ export default function RiwayatPengaturanFitur() {
             })}
             {!tampil.length && (
               <tr>
-                <td colSpan={4} className="text-center text-muted">
+                <td colSpan={3} className="text-center text-muted">
                   {log.length ? "Tidak ada perubahan yang cocok." : "Belum ada perubahan. Yang berlaku sekarang pengaturan bawaan."}
                 </td>
               </tr>
