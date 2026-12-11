@@ -47,7 +47,7 @@ export function pesanGagalLokasi(kode: number | null): string {
  * selamanya. Sekarang dihentikan paling lama BATAS_TOTAL_MS dengan pesan
  * langkah perbaikan.
  */
-const BATAS_TOTAL_MS = 35000;
+const BATAS_TOTAL_MS = 25000;
 
 const PESAN_MACET =
   "Lokasi belum diberikan oleh HP. Ketuk ikon di kiri alamat situs → Izin → Lokasi → Izinkan. " +
@@ -58,8 +58,13 @@ const PESAN_MACET =
 async function statusIzinLokasi(): Promise<PermissionState | null> {
   try {
     if (typeof navigator === "undefined" || !navigator.permissions?.query) return null;
-    const s = await navigator.permissions.query({ name: "geolocation" as PermissionName });
-    return s.state;
+    // Di sebagian HP pertanyaan status izin pun bisa tidak pernah dijawab
+    // (11 Des 2026, Firda masih macet); dibatasi 1,5 detik.
+    const s = await Promise.race([
+      navigator.permissions.query({ name: "geolocation" as PermissionName }),
+      new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+    ]);
+    return s ? s.state : null;
   } catch {
     return null;
   }
@@ -84,10 +89,19 @@ export function ambilPosisi(): Promise<GeolocationPosition> {
       clearTimeout(jaga);
       gagal(new Error(pesan));
     };
-    const jaga = setTimeout(async () => {
-      const izin = await statusIzinLokasi();
-      tolak(izin === "denied" ? pesanGagalLokasi(1) : izin === "granted" ? pesanGagalLokasi(3) : PESAN_MACET);
+    const jaga = setTimeout(() => {
+      // Status izin hanya untuk memilih pesan; kalau tidak dijawab pun
+      // tombol tetap kembali aktif paling lambat 2 detik kemudian.
+      statusIzinLokasi().then((izin) =>
+        tolak(izin === "denied" ? pesanGagalLokasi(1) : izin === "granted" ? pesanGagalLokasi(3) : PESAN_MACET)
+      );
+      setTimeout(() => tolak(PESAN_MACET), 2000);
     }, BATAS_TOTAL_MS);
+
+    // Izin yang sudah ditolak langsung diberi tahu, tanpa menunggu.
+    statusIzinLokasi().then((izin) => {
+      if (izin === "denied") tolak(pesanGagalLokasi(1));
+    });
 
     navigator.geolocation.getCurrentPosition(
       ok,
@@ -99,7 +113,7 @@ export function ambilPosisi(): Promise<GeolocationPosition> {
         navigator.geolocation.getCurrentPosition(
           ok,
           (e2) => tolak(pesanGagalLokasi(e2.code)),
-          { enableHighAccuracy: false, timeout: 20000, maximumAge: 60000 }
+          { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
         );
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
