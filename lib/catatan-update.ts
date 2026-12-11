@@ -30,6 +30,7 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     tanggal: "2026-12-11",
     judul: "Pengaturan fitur: kolom data karyawan dan hak Allegro Project",
     poin: [
+      { teks: "Menu kiri tidak lagi melompat ke atas setiap kali memilih menu: posisi gulir dan grup yang ditutup tetap seperti terakhir." },
       {
         teks: "Riwayat Pengaturan fitur dipisah jadi dua sub-menu: Log EMS (kolom data karyawan) dan Log Allegro Project (hak di Allegro Project). Keduanya bisa dicari (nama, email, kolom, hak, peran, tanggal), disaring rentang tanggal, dibuka rinciannya, dan diunduh sebagai Excel. Setiap perubahan tercatat siapa yang mengubah dan kapan.",
         peran: ["ADMIN", "FINANCE"],

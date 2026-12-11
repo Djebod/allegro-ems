@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { menuAktif, menuUntuk } from "@/lib/menu";
 import LabelTabel from "@/components/LabelTabel";
@@ -144,6 +144,15 @@ const TEMA_BLOK: Record<
   },
 };
 
+/*
+ * Setiap halaman memasang Shell-nya sendiri, jadi menu samping dibuat ulang
+ * tiap pindah halaman dan gulirannya kembali ke atas (keluhan Bang Syam,
+ * 11 Des 2026). Posisi gulir dan grup yang ditutup disimpan di
+ * sessionStorage (hanya selama tab terbuka) lalu dipulihkan sebelum tampil.
+ */
+const KUNCI_GULIR_MENU = "ems.menuGulir";
+const KUNCI_GRUP_MENU = "ems.menuGrup";
+
 function MenuSamping({ onPilih }: { onPilih?: () => void }) {
   const { profile, keluar } = useAuth();
   const pathname = usePathname() || "";
@@ -170,8 +179,49 @@ function MenuSamping({ onPilih }: { onPilih?: () => void }) {
     });
   }, [pathname, grup]);
 
+  const navRef = useRef<HTMLElement>(null);
+  const [pulih, setPulih] = useState(false);
+
+  // Dibaca di efek, bukan di useState awal: halaman juga dirender di server,
+  // dan sessionStorage tidak ada di sana (isi awal harus sama supaya tidak galat hidrasi).
+  useLayoutEffect(() => {
+    try {
+      const simpan = sessionStorage.getItem(KUNCI_GRUP_MENU);
+      if (simpan) setBukaGrup((prev) => ({ ...prev, ...(JSON.parse(simpan) as Record<string, boolean>) }));
+    } catch {
+      /* penyimpanan diblokir: pakai bawaan */
+    }
+    setPulih(true);
+  }, []);
+
+  // Sesudah grup dipulihkan, kembalikan posisi gulir; menu yang aktif
+  // dipastikan terlihat (mis. dibuka dari tautan, bukan dari menu).
+  useLayoutEffect(() => {
+    if (!pulih || !navRef.current) return;
+    const nav = navRef.current;
+    try {
+      nav.scrollTop = Number(sessionStorage.getItem(KUNCI_GULIR_MENU) || 0);
+    } catch {
+      /* abaikan */
+    }
+    const aktif = nav.querySelector<HTMLElement>('[data-aktif="true"]');
+    if (aktif) {
+      const a = aktif.getBoundingClientRect();
+      const n = nav.getBoundingClientRect();
+      if (a.top < n.top || a.bottom > n.bottom) aktif.scrollIntoView({ block: "nearest" });
+    }
+  }, [pulih]);
+
   const toggleGrup = (judul: string) => {
-    setBukaGrup((prev) => ({ ...prev, [judul]: !prev[judul] }));
+    setBukaGrup((prev) => {
+      const baru = { ...prev, [judul]: !prev[judul] };
+      try {
+        sessionStorage.setItem(KUNCI_GRUP_MENU, JSON.stringify(baru));
+      } catch {
+        /* abaikan */
+      }
+      return baru;
+    });
   };
 
   return (
@@ -186,7 +236,17 @@ function MenuSamping({ onPilih }: { onPilih?: () => void }) {
         </span>
       </Link>
 
-      <nav className="flex-1 space-y-2.5 overflow-y-auto px-2.5 pb-4">
+      <nav
+        ref={navRef}
+        className="flex-1 space-y-2.5 overflow-y-auto px-2.5 pb-4"
+        onScroll={(e) => {
+          try {
+            sessionStorage.setItem(KUNCI_GULIR_MENU, String(e.currentTarget.scrollTop));
+          } catch {
+            /* abaikan */
+          }
+        }}
+      >
         {grup.map((g) => {
           const kunci = g.judul.toLowerCase();
           const tema = TEMA_BLOK[kunci] || TEMA_BLOK.saya;
@@ -246,6 +306,7 @@ function MenuSamping({ onPilih }: { onPilih?: () => void }) {
                         key={i.href}
                         href={i.href}
                         onClick={onPilih}
+                        data-aktif={aktif ? "true" : undefined}
                         className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
                           i.sub ? "ml-3" : ""
                         } ${
