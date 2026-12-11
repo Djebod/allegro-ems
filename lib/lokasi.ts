@@ -77,18 +77,38 @@ export function ambilPosisi(): Promise<GeolocationPosition> {
       return;
     }
     let beres = false;
+    let pantau: number | null = null;
+    const bersihkan = () => {
+      clearTimeout(jaga);
+      clearTimeout(cadangan);
+      if (pantau !== null) navigator.geolocation.clearWatch(pantau);
+    };
     const ok = (p: GeolocationPosition) => {
       if (beres) return;
       beres = true;
-      clearTimeout(jaga);
+      bersihkan();
       selesai(p);
     };
     const tolak = (pesan: string) => {
       if (beres) return;
       beres = true;
-      clearTimeout(jaga);
+      bersihkan();
       gagal(new Error(pesan));
     };
+    // Jalur cadangan (11 Des 2026): di sebagian HP Android getCurrentPosition
+    // tidak pernah memanggil balik, sementara watchPosition tetap jalan.
+    // Kalau 6 detik belum ada titik, ikut dipantau; mana yang dapat duluan dipakai.
+    const cadangan = setTimeout(() => {
+      if (beres) return;
+      try {
+        pantau = navigator.geolocation.watchPosition(ok, () => {}, {
+          enableHighAccuracy: true,
+          maximumAge: 30000,
+        });
+      } catch {
+        // dibiarkan; batas total tetap berjalan
+      }
+    }, 6000);
     const jaga = setTimeout(() => {
       // Status izin hanya untuk memilih pesan; kalau tidak dijawab pun
       // tombol tetap kembali aktif paling lambat 2 detik kemudian.

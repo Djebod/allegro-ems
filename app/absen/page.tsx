@@ -80,6 +80,15 @@ function Isi() {
   const [titik, setTitik] = useState<TitikAbsen | null>(null);
   const [terdekat, setTerdekat] = useState<TitikTerdekat | null>(null);
   const [mencari, setMencari] = useState(false);
+  // Hitungan detik di tombol: tanda halaman masih hidup dan versi terbaru
+  // (11 Des 2026, untuk melacak HP yang macet saat mengambil lokasi).
+  const [detikCari, setDetikCari] = useState(0);
+  useEffect(() => {
+    if (!mencari) return setDetikCari(0);
+    const mulaiCari = Date.now();
+    const t = setInterval(() => setDetikCari(Math.floor((Date.now() - mulaiCari) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [mencari]);
   const [alasan, setAlasan] = useState("");
   const [antrean, setAntrean] = useState<JenisAbsenKantor | null>(null);
   const [mengirim, setMengirim] = useState(false);
@@ -418,7 +427,7 @@ function Isi() {
             disabled={mencari || mengirim}
             onClick={() => mulai("pulang", true)}
           >
-            {mencari && antreanKemarin ? "Mengambil lokasi…" : `Absen pulang untuk ${kemarin.date}`}
+            {mencari && antreanKemarin ? `Mengambil lokasi… ${detikCari} dtk` : `Absen pulang untuk ${kemarin.date}`}
           </button>
         </div>
       )}
@@ -427,7 +436,7 @@ function Isi() {
         {utama ? (
           <>
             <button className="btn-lapangan" disabled={mencari || mengirim} onClick={() => mulai(utama)}>
-              {mencari ? "Mengambil lokasi…" : NAMA_SESI[utama]}
+              {mencari ? `Mengambil lokasi… ${detikCari} dtk` : NAMA_SESI[utama]}
             </button>
             {utama !== "masuk" && utama !== "pulang" && (
               <button className="btn-ringan w-full" disabled={mencari || mengirim} onClick={() => mulai("pulang")}>
