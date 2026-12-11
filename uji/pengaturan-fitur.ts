@@ -4,6 +4,8 @@ import {
   KELOMPOK_KOLOM_KARYAWAN,
   SEMUA_KOLOM,
   aturKelompok,
+  cocokLog,
+  rincianPerubahan,
   aturKolom,
   bacaPilihan,
   idKolomTambahan,
@@ -88,6 +90,40 @@ cek(
   ringkasPerubahan(bawaan, { ...bawaan, bolehAjukan: aturKolom(aturKolom(bawaan.bolehAjukan, kolom("npwp"), true), kolom("foto"), false) }),
   "Dibuka: NPWP · Dikunci: Foto profil"
 );
+
+console.log("\n== Rincian log ==");
+cek(
+  "satu baris per kolom",
+  rincianPerubahan(bawaan, { ...bawaan, bolehAjukan: aturKolom(aturKolom(bawaan.bolehAjukan, kolom("npwp"), true), kolom("foto"), false) }),
+  ["Dikunci dari karyawan: Foto profil", "Dibuka untuk diajukan karyawan: NPWP"]
+);
+cek("tanpa perubahan = kosong", rincianPerubahan(bawaan, bawaan), []);
+cek(
+  "kolom tambahan baru ikut rincian",
+  rincianPerubahan(bawaan, { ...bawaan, kolomTambahan: { k_darah: darah } }),
+  ["Kolom tambahan baru: Golongan darah"]
+);
+
+console.log("\n== Pencarian log ==");
+const barisLog = {
+  pengaturanId: "proyek",
+  ringkasan: "Dimatikan: Lihat PO (Koordinator)",
+  rincian: ["Dimatikan: Lihat PO — peran Koordinator"],
+  olehNama: "Firda Destriani",
+  olehEmail: "firda@contoh.id",
+  tanggal: "2026-12-11",
+  waktuTeks: "11 Des 2026 13.05",
+};
+const kosongS = { kata: "", tab: "", dari: "", sampai: "" };
+cek("tanpa saringan cocok", cocokLog(barisLog, kosongS), true);
+cek("cari nama pengubah", cocokLog(barisLog, { ...kosongS, kata: "firda" }), true);
+cek("cari banyak kata (semua harus ada)", cocokLog(barisLog, { ...kosongS, kata: "po koordinator" }), true);
+cek("kata tidak ada", cocokLog(barisLog, { ...kosongS, kata: "po kasbon" }), false);
+cek("cari nama tab", cocokLog(barisLog, { ...kosongS, kata: "allegro project" }), true);
+cek("saring tab lain", cocokLog(barisLog, { ...kosongS, tab: "karyawan" }), false);
+cek("dalam rentang tanggal", cocokLog(barisLog, { ...kosongS, dari: "2026-12-11", sampai: "2026-12-11" }), true);
+cek("sebelum rentang", cocokLog(barisLog, { ...kosongS, dari: "2026-12-12" }), false);
+cek("sesudah rentang", cocokLog(barisLog, { ...kosongS, sampai: "2026-12-10" }), false);
 
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 if (gagal) process.exit(1);

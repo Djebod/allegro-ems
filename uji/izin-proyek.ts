@@ -11,6 +11,7 @@ import {
   hakPeranAktif,
   normalPengaturanProyek,
   orangBerpengecualian,
+  rincianPerubahanProyek,
   ringkasPerubahanProyek,
 } from "@/lib/izin-proyek";
 
@@ -70,6 +71,13 @@ async function utama() {
     ringkasPerubahanProyek(kosong, aturHakOrang(mati, "uidA", "po.tulis", false), (u) => (u === "uidA" ? "Andi" : u)),
     "Dimatikan: Lihat PO (Koordinator) · Dimatikan per orang: Buat/ubah PO untuk Andi"
   );
+
+  cek(
+    "rincian satu baris per hak",
+    rincianPerubahanProyek(kosong, aturHakOrang(mati, "uidA", "po.tulis", false), (u) => (u === "uidA" ? "Andi" : u)),
+    ["Dimatikan: Lihat PO — peran Koordinator", "Dimatikan: Buat/ubah PO — akun Andi"]
+  );
+  cek("rincian hidup lagi", rincianPerubahanProyek(mati, kosong), ["Dihidupkan lagi: Lihat PO — peran Koordinator"]);
 
   console.log(`\n${lolos} lolos, ${gagal} gagal`);
   if (gagal) process.exit(1);

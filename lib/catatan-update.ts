@@ -31,6 +31,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
     judul: "Pengaturan fitur: kolom data karyawan dan hak Allegro Project",
     poin: [
       {
+        teks: "Riwayat Pengaturan fitur kini bisa dicari (nama, email, kolom, hak, peran, tanggal), disaring per tab dan rentang tanggal, dibuka rinciannya satu per satu, dan diunduh sebagai Excel. Setiap perubahan tercatat siapa yang mengubah dan kapan.",
+        peran: ["ADMIN", "FINANCE"],
+      },
+      {
         teks: "Pengaturan fitur → tab Allegro Project: matikan hak di aplikasi Allegro Project per peran (tabel hak × peran) atau per orang. Hanya bisa mengurangi dari bawaan peran; yang dimatikan tidak tampil lagi di menu dan tombol Allegro Project.",
         peran: ["ADMIN", "FINANCE"],
       },

@@ -315,6 +315,29 @@ export function ringkasPerubahanProyek(
   return teks.length > 1500 ? teks.slice(0, 1500) + " …" : teks;
 }
 
+/** Rincian per butir untuk log (satu hak per baris, tidak dipotong). */
+export function rincianPerubahanProyek(
+  lama: PengaturanProyek,
+  baru: PengaturanProyek,
+  namaUid: (uid: string) => string = (u) => u
+): string[] {
+  const beda = (a: string[], b: string[]) => b.filter((x) => !a.includes(x));
+  const peranTeks = (k: string) => {
+    const [izin, peran] = k.split("|");
+    return `${labelHak(izin)} — peran ${LABEL_PERAN_PROYEK[peran] || peran}`;
+  };
+  const orangTeks = (k: string) => {
+    const i = k.indexOf("|");
+    return `${labelHak(k.slice(i + 1))} — akun ${namaUid(k.slice(0, i))}`;
+  };
+  return [
+    ...beda(lama.matiPeran, baru.matiPeran).map((k) => `Dimatikan: ${peranTeks(k)}`),
+    ...beda(baru.matiPeran, lama.matiPeran).map((k) => `Dihidupkan lagi: ${peranTeks(k)}`),
+    ...beda(lama.matiOrang, baru.matiOrang).map((k) => `Dimatikan: ${orangTeks(k)}`),
+    ...beda(baru.matiOrang, lama.matiOrang).map((k) => `Dihidupkan lagi: ${orangTeks(k)}`),
+  ];
+}
+
 export function pengaturanProyekSama(a: PengaturanProyek, b: PengaturanProyek): boolean {
   return JSON.stringify(normalPengaturanProyek(a)) === JSON.stringify(normalPengaturanProyek(b));
 }

@@ -6,12 +6,11 @@ import Shell from "@/components/Shell";
 import Modal from "@/components/Modal";
 import { Field, Pesan } from "@/components/Field";
 import TabIzinProyek from "@/components/TabIzinProyek";
+import RiwayatPengaturanFitur from "@/components/RiwayatPengaturanFitur";
 import { useAuth } from "@/lib/auth";
 import {
-  pantauLogPengaturan,
   pantauPengaturanKaryawan,
   simpanPengaturanKaryawan,
-  type LogPengaturanFitur,
 } from "@/lib/data-pengaturan-fitur";
 import {
   BATAS_KOLOM_TAMBAHAN,
@@ -77,12 +76,6 @@ function Saklar({ nyala, onUbah, label }: { nyala: boolean; onUbah: () => void; 
   );
 }
 
-function teksWaktu(w?: { toDate?: () => Date }): string {
-  const d = w?.toDate?.();
-  if (!d) return "—";
-  return d.toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-
 interface FormKolom {
   id: string | null;
   label: string;
@@ -95,7 +88,6 @@ function Isi() {
   const [tab, setTab] = useState("karyawan");
   const [tersimpan, setTersimpan] = useState<PengaturanKaryawan | null>(null);
   const [draf, setDraf] = useState<PengaturanKaryawan>(() => normalPengaturanKaryawan(null));
-  const [log, setLog] = useState<LogPengaturanFitur[]>([]);
   const [sibuk, setSibuk] = useState(false);
   const [pesan, setPesan] = useState<{ isi: string; jenis: "gagal" | "berhasil" } | null>(null);
   const [form, setForm] = useState<FormKolom | null>(null);
@@ -113,7 +105,6 @@ function Isi() {
       }),
     []
   );
-  useEffect(() => pantauLogPengaturan(setLog, () => setLog([])), []);
 
   const berubah = !!tersimpan && !pengaturanSama(draf, tersimpan);
   const samaBawaan = pengaturanSama(
@@ -394,44 +385,7 @@ function Isi() {
         </>
       )}
 
-      {/* ---------- Riwayat ---------- */}
-      <section className="kartu">
-        <h2 className="text-lg font-bold text-ink">Riwayat perubahan</h2>
-        <p className="mt-1 text-xs text-muted">Tidak bisa diubah atau dihapus siapa pun. 200 perubahan terakhir.</p>
-        <div className="mt-3 overflow-x-auto rounded-lg border border-line">
-          <table className="tabel-padat">
-            <thead>
-              <tr>
-                <th>Waktu</th>
-                <th>Tab</th>
-                <th>Perubahan</th>
-                <th>Diubah oleh</th>
-              </tr>
-            </thead>
-            <tbody>
-              {log.map((r) => (
-                <tr key={r.id}>
-                  <td className="whitespace-nowrap">{teksWaktu(r.waktu)}</td>
-                  <td className="whitespace-nowrap">{r.pengaturanId === "proyek" ? "Allegro Project" : "Karyawan"}</td>
-                  <td>{r.ringkasan}</td>
-                  <td>
-                    {r.olehNama}
-                    <br />
-                    <small className="text-muted">{r.olehEmail}</small>
-                  </td>
-                </tr>
-              ))}
-              {!log.length && (
-                <tr>
-                  <td colSpan={4} className="text-center text-muted">
-                    Belum ada perubahan. Yang berlaku sekarang pengaturan bawaan.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <RiwayatPengaturanFitur />
 
       <Modal judul={form?.id ? "Ubah kolom tambahan" : "Kolom tambahan baru"} terbuka={!!form} onTutup={() => setForm(null)}>
         {form && (

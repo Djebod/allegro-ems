@@ -289,6 +289,68 @@ export function ringkasPerubahan(lama: PengaturanKaryawan, baru: PengaturanKarya
   return bagian.join(" · ") || "Tidak ada perubahan";
 }
 
+/**
+ * Rincian per butir untuk log: satu baris per kolom yang berubah, tidak
+ * dipotong. Disimpan di log supaya bisa dicari dan dibaca lengkap.
+ */
+export function rincianPerubahan(lama: PengaturanKaryawan, baru: PengaturanKaryawan): string[] {
+  const hasil: string[] = [];
+  SEMUA_KOLOM.forEach((k) => {
+    const a = kolomBoleh(lama.bolehAjukan, k);
+    const b = kolomBoleh(baru.bolehAjukan, k);
+    if (!a && b) hasil.push(`Dibuka untuk diajukan karyawan: ${k.label}`);
+    if (a && !b) hasil.push(`Dikunci dari karyawan: ${k.label}`);
+  });
+  const sisa = ringkasPerubahan({ ...lama, bolehAjukan: [] }, { ...baru, bolehAjukan: [] });
+  if (sisa !== "Tidak ada perubahan") sisa.split(" · ").forEach((x) => hasil.push(x));
+  return hasil;
+}
+
+/* ---------------- Pencarian log ---------------- */
+
+export interface BarisLogCari {
+  pengaturanId: string;
+  ringkasan: string;
+  rincian?: string[];
+  olehNama: string;
+  olehEmail: string;
+  /** Tanggal WIB YYYY-MM-DD, "" bila belum ada. */
+  tanggal: string;
+  /** Teks waktu yang tampil, ikut dicari. */
+  waktuTeks: string;
+}
+
+export interface SaringanLog {
+  kata: string;
+  tab: string;
+  dari: string;
+  sampai: string;
+}
+
+/**
+ * Semua kata harus muncul (di siapa pun, apa pun, kapan pun), tab cocok,
+ * dan tanggal di dalam rentang (dari/sampai boleh kosong).
+ */
+export function cocokLog(r: BarisLogCari, s: SaringanLog): boolean {
+  if (s.tab && r.pengaturanId !== s.tab) return false;
+  if (s.dari && (!r.tanggal || r.tanggal < s.dari)) return false;
+  if (s.sampai && (!r.tanggal || r.tanggal > s.sampai)) return false;
+  const kata = s.kata.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!kata.length) return true;
+  const teks = [
+    r.pengaturanId === "proyek" ? "allegro project" : "karyawan",
+    r.ringkasan,
+    ...(r.rincian || []),
+    r.olehNama,
+    r.olehEmail,
+    r.tanggal,
+    r.waktuTeks,
+  ]
+    .join(" ")
+    .toLowerCase();
+  return kata.every((k) => teks.includes(k));
+}
+
 /** Dua pengaturan sama isinya (untuk tombol Simpan). */
 export function pengaturanSama(a: PengaturanKaryawan, b: PengaturanKaryawan): boolean {
   return ringkasPerubahan(a, b) === "Tidak ada perubahan";

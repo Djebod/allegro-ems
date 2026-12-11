@@ -5,11 +5,13 @@ import { dbClient } from "@/lib/firebase";
 import {
   normalPengaturanKaryawan,
   rapikanBolehAjukan,
+  rincianPerubahan,
   ringkasPerubahan,
   type PengaturanKaryawan,
 } from "@/lib/pengaturan-fitur";
 import {
   normalPengaturanProyek,
+  rincianPerubahanProyek,
   ringkasPerubahanProyek,
   type PengaturanProyek,
 } from "@/lib/izin-proyek";
@@ -22,6 +24,8 @@ export interface LogPengaturanFitur {
   /** Tab asal perubahan: "karyawan" atau "proyek". */
   pengaturanId: string;
   ringkasan: string;
+  /** Satu baris per butir yang berubah (log sejak 11 Des 2026 siang; log lama tanpa ini). */
+  rincian?: string[];
   olehNama: string;
   olehEmail: string;
   waktu?: { toDate?: () => Date };
@@ -38,7 +42,7 @@ export function pantauPengaturanKaryawan(onData: (p: PengaturanKaryawan) => void
 
 export function pantauLogPengaturan(onData: (l: LogPengaturanFitur[]) => void, onGagal: () => void) {
   return onSnapshot(
-    query(collection(dbClient(), "logPengaturanFitur"), orderBy("waktu", "desc"), limit(200)),
+    query(collection(dbClient(), "logPengaturanFitur"), orderBy("waktu", "desc"), limit(1000)),
     (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LogPengaturanFitur, "id">) }))),
     onGagal
   );
@@ -76,6 +80,7 @@ export async function simpanPengaturanKaryawan(opsi: {
   batch.set(refLog, {
     pengaturanId: "karyawan",
     ringkasan: ringkasPerubahan(opsi.lama, { ...baru, tambahanBolehAjukan }),
+    rincian: rincianPerubahan(opsi.lama, { ...baru, tambahanBolehAjukan }),
     bolehAjukanLama: opsi.lama.bolehAjukan,
     bolehAjukanBaru: rapikanBolehAjukan(baru.bolehAjukan),
     olehUid: opsi.olehUid,
@@ -153,6 +158,12 @@ export async function simpanPengaturanProyek(opsi: {
   batch.set(refLog, {
     pengaturanId: "proyek",
     ringkasan: ringkasPerubahanProyek(opsi.lama, baru, opsi.namaUid),
+    rincian: rincianPerubahanProyek(opsi.lama, baru, opsi.namaUid),
+    // Keadaan lengkap sebelum dan sesudah, supaya bisa ditelusuri kemudian.
+    matiPeranLama: opsi.lama.matiPeran,
+    matiPeranBaru: baru.matiPeran,
+    matiOrangLama: opsi.lama.matiOrang,
+    matiOrangBaru: baru.matiOrang,
     olehUid: opsi.olehUid,
     olehNama: opsi.olehNama,
     olehEmail: opsi.olehEmail.toLowerCase(),
