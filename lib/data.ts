@@ -209,6 +209,23 @@ export async function ubahNikKaryawan(id: string, nikBaru: string, nikLama: stri
   });
 }
 
+/**
+ * Foto profil diganti langsung tanpa ajuan (16 Des 2026, Bang Syam): oleh
+ * pemiliknya sendiri, atau Admin/Finance/HR/Owner untuk siapa pun. Hanya
+ * kolom foto yang disentuh, jadi tidak tertahan oleh data lain yang belum
+ * lengkap (mis. NIK sementara). Rules v28 menegakkannya.
+ */
+export async function gantiFotoKaryawan(id: string, url: string, publicId: string, oleh: string) {
+  if (!/^https:\/\/res\.cloudinary\.com\//.test(url)) throw new Error("Alamat foto tidak dikenal.");
+  await updateDoc(doc(dbClient(), "employees", id), {
+    profilePhotoUrl: url,
+    profilePublicId: publicId,
+    fotoDiubahOleh: oleh,
+    fotoDiubahPada: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
 /** Dipakai hanya untuk membatalkan salah input di hari yang sama. */
 export async function hapusKaryawan(id: string) {
   await deleteDoc(doc(dbClient(), "employees", id));

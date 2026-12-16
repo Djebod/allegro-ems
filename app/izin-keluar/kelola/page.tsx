@@ -67,7 +67,9 @@ function Isi() {
   const { profile } = useAuth();
   const peran = profile?.role;
   const bolehKetahui = peran === "HR" || peran === "ADMIN";
-  const bolehPutuskan = peran === "OWNER";
+  // Finance (Firda) ikut memutuskan sejak 16 Des 2026 (Bang Syam), tetapi
+  // tidak atas izinnya sendiri — itu tetap Owner. Rules v28 menegakkannya.
+  const bolehPutuskanPeran = peran === "OWNER" || peran === "FINANCE";
 
   const [bulan, setBulan] = useState(tanggalHariIni().slice(0, 7));
   const [daftar, setDaftar] = useState<IzinKeluar[]>([]);
@@ -291,7 +293,7 @@ function Isi() {
               </button>
             )}
 
-            {bolehPutuskan && izinBuka.status === "MENUNGGU" && (
+            {bolehPutuskanPeran && (peran === "OWNER" || izinBuka.employeeId !== profile?.employeeId) && izinBuka.status === "MENUNGGU" && (
               <div className="rounded-lg border border-line p-3">
                 <Field label="Catatan keputusan" bantuan="Wajib diisi bila menolak.">
                   <input className="input-dasar" value={catatan} onChange={(e) => setCatatan(e.target.value)} />
@@ -319,8 +321,8 @@ function Isi() {
               </div>
             )}
 
-            {!bolehPutuskan && izinBuka.status === "MENUNGGU" && (
-              <p className="text-xs text-muted">Persetujuan diberikan oleh Owner.</p>
+            {!(bolehPutuskanPeran && (peran === "OWNER" || izinBuka.employeeId !== profile?.employeeId)) && izinBuka.status === "MENUNGGU" && (
+              <p className="text-xs text-muted">Persetujuan diberikan oleh Owner atau Finance (izin milik Finance diputuskan Owner).</p>
             )}
 
             <button className="btn-ringan w-full" onClick={() => cetakFormIzinKeluar(izinBuka)}>
@@ -338,7 +340,7 @@ export default function HalamanKelolaIzinKeluar() {
     <Guard izinkan={["ADMIN", "HR", "OWNER", "FINANCE"]}>
       <Shell
         judul="Kelola Izin Pulang"
-        keterangan="Izin pulang di luar jam kantor: atasan langsung menandai diketahui, Owner menyetujui. Jam pulang dicatat karyawan dengan swafoto dan GPS."
+        keterangan="Izin pulang di luar jam kantor: atasan langsung menandai diketahui, Owner atau Finance menyetujui. Jam pulang dicatat karyawan dengan swafoto dan GPS."
         lebar
       >
         <Isi />

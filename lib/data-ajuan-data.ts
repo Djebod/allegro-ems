@@ -47,6 +47,7 @@ export function labelKolomAjuan(k: string, p?: PengaturanKaryawan | null): strin
     const id = k.slice("tambahan.".length);
     return p?.kolomTambahan[id]?.label || id;
   }
+  if (k === "nik") return "NIK";
   if (k === "profilePhotoUrl") return "Foto profil";
   if (k === "profilePublicId") return "Foto profil (id)";
   if (k === "bankName") return "Nama bank";
@@ -85,7 +86,8 @@ export function nilaiAjuan(isi: IsiAjuan | undefined, k: string): string {
 /** Kolom di ajuan yang sekarang sudah dikunci Pengaturan fitur: ajuannya tidak bisa disetujui. */
 export function kolomAjuanTerkunci(a: AjuanData, p: PengaturanKaryawan): string[] {
   const baru = a.baru || {};
-  const biasa = Object.keys(baru).filter((k) => k !== "tambahan" && !p.bolehAjukan.includes(k));
+  // NIK selalu boleh diajukan, apa pun Pengaturan fitur (16 Des 2026).
+  const biasa = Object.keys(baru).filter((k) => k !== "tambahan" && k !== "nik" && !p.bolehAjukan.includes(k));
   const tambahan = Object.keys(baru.tambahan || {})
     .filter((id) => !p.tambahanBolehAjukan.includes(id))
     .map((id) => `tambahan.${id}`);
@@ -135,6 +137,18 @@ export async function ajukanDataPribadi(opsi: {
       berubah.push(k);
     }
   });
+
+  /* NIK diajukan sendiri (16 Des 2026, Bang Syam): selalu terbuka, 16 angka,
+     berlaku setelah disetujui Finance (ajuan Finance → Owner). */
+  if (opsi.baru.nik !== undefined) {
+    const nik = String(opsi.baru.nik).replace(/\D/g, "");
+    if (nik !== nilai(karyawan, "nik")) {
+      if (!/^\d{16}$/.test(nik)) throw new Error("NIK harus 16 angka sesuai KTP.");
+      bersih.nik = nik;
+      lama.nik = nilai(karyawan, "nik");
+      berubah.push("nik");
+    }
+  }
 
   const tBaru: Record<string, string> = {};
   const tLama: Record<string, string> = {};
@@ -229,6 +243,13 @@ export async function putuskanAjuanData(opsi: {
   const refAjuan = doc(db, "ajuanDataKaryawan", opsi.ajuan.id);
   if (opsi.setuju) {
     const { tambahan, ...baru } = opsi.ajuan.baru || {};
+    // NIK: tidak boleh dobel, dan NIK lama disimpan sebagai jejak.
+    const nikBaru = typeof baru.nik === "string" ? baru.nik : "";
+    if (nikBaru) {
+      const sama = await getDocs(query(collection(db, "employees"), where("nik", "==", nikBaru)));
+      const lain = sama.docs.find((d) => d.id !== opsi.ajuan.employeeId);
+      if (lain) throw new Error(`NIK ${nikBaru} sudah terdaftar atas nama ${lain.data().name}.`);
+    }
     const rekeningBerubah = ["bankName", "bankAccountNumber", "bankAccountName"].some((k) => k in baru);
     // Kolom tambahan ditulis per kunci ("tambahan.<id>") supaya isian lain
     // yang tidak diajukan tetap utuh.
@@ -237,6 +258,9 @@ export async function putuskanAjuanData(opsi: {
       ...baru,
       ...isiTambahan,
       ...(rekeningBerubah ? { rekeningDiubahSendiriPada: serverTimestamp() } : {}),
+      ...(nikBaru
+        ? { nikSebelumnya: nilaiAjuan(opsi.ajuan.lama, "nik"), nikDiubahOleh: opsi.olehNama, nikDiubahPada: serverTimestamp() }
+        : {}),
       ajuanDataId: opsi.ajuan.id,
       updatedAt: serverTimestamp(),
     });

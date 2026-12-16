@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 27 — ditulis 11 Des 2026 pukul 12.40 WIB
+//  VERSI RULES: 28 — ditulis 16 Des 2026 pukul 09.42 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v28 16 Des 2026 09.42  (Bang Syam) foto profil diganti LANGSUNG tanpa ajuan: pemiliknya sendiri atau Admin/Finance/HR/Owner untuk siapa pun, hanya kolom foto (tanpa karyawanSah, jadi karyawan ber-NIK sementara tetap bisa); NIK boleh diajukan karyawan sendiri lewat ajuanDataKaryawan (16 angka, selalu terbuka), diterapkan bersama nikSebelumnya/nikDiubahOleh/nikDiubahPada; izin pulang (izinKeluar) boleh diputuskan Finance, kecuali izin miliknya sendiri
 //   v27 11 Des 2026 12.40  pengaturan fitur tab Allegro Project: pengaturanFitur/proyek (matiPeran 'izin|PERAN', matiOrang 'uid|izin') — hak yang DIMATIKAN dari peta IZIN bawaan Allegro Project (hanya mengurangi, disembunyikan di layar); dibaca warga proyek, diubah Admin/Finance EMS dengan logPengaturanFitur
 //   v26 11 Des 2026 11.12  pengaturan fitur karyawan (Bang Syam): pengaturanFitur/karyawan menentukan kolom data yang boleh DIAJUKAN karyawan (bawaan = daftar lama) + kolom tambahan (employees.tambahan); diubah Admin/Finance, wajib logPengaturanFitur (tambah-saja); ajuan data & penerapannya membaca pengaturan itu
 //   v25 11 Des 2026 11.06  [ADMIN PROYEK] apPengaturan/hariLibur: daftar tanggal merah untuk hitungan hari pemesanan PB; ditulis kasir() (Head Admin / Finance), maks 300 tanggal, diubahOleh = penulis
@@ -555,6 +556,18 @@ service cloud.firestore {
         && request.resource.data.employeeCode == employeeId
         && (isFinance() || !request.resource.data.keys().hasAny(fieldIuranBpjs()));
 
+      // Foto profil diganti langsung, tanpa ajuan (v28, 16 Des 2026, Bang Syam):
+      // pemiliknya sendiri, atau Admin/Finance/HR/Owner untuk siapa pun. Hanya
+      // kolom foto; karyawanSah() sengaja tidak diperiksa supaya karyawan yang
+      // NIK-nya masih sementara tetap bisa berganti foto.
+      allow update: if sudahLogin()
+        && (employeeId == karyawanSaya() || kelolaKaryawan() || isHR() || isOwner())
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['profilePhotoUrl', 'profilePublicId', 'fotoDiubahOleh', 'fotoDiubahPada', 'updatedAt'])
+        && request.resource.data.profilePhotoUrl is string
+        && request.resource.data.profilePhotoUrl.matches('https://res[.]cloudinary[.]com/.*')
+        && request.resource.data.get('profilePublicId', '') is string;
+
       allow update: if (kelolaKaryawan() || isHR()) && karyawanSah()
         && request.resource.data.employeeCode == resource.data.employeeCode
         // NIK boleh dibetulkan Admin/Finance, bukan miliknya sendiri (v17, 10 Des 2026).
@@ -581,7 +594,11 @@ service cloud.firestore {
         // Hanya kolom yang (masih) dibuka Pengaturan fitur (11 Des 2026). Ajuan
         // yang memuat kolom yang sudah dikunci tidak bisa disetujui, cukup ditolak.
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(kolomBolehAjukan().concat(['tambahan', 'ajuanDataId', 'updatedAt']))
+             .hasOnly(kolomBolehAjukan().concat(['tambahan', 'ajuanDataId', 'updatedAt',
+                       'nik', 'nikSebelumnya', 'nikDiubahOleh', 'nikDiubahPada']))
+        // NIK hanya berubah lewat ajuan yang memang memuat NIK (v28)
+        && (request.resource.data.get('nik', '') == resource.data.get('nik', '')
+            || getAfter(/databases/$(database)/documents/ajuanDataKaryawan/$(request.resource.data.ajuanDataId)).data.baru.get('nik', '') == request.resource.data.get('nik', ''))
         && tambahanBerubah(request.resource.data, resource.data).hasOnly(tambahanBolehAjukan())
         && request.resource.data.ajuanDataId is string
         && request.resource.data.ajuanDataId != resource.data.get('ajuanDataId', '')
@@ -599,8 +616,11 @@ service cloud.firestore {
     // Tidak ada yang bisa memutuskan ajuan miliknya sendiri.
     function ajuanDataIsiSah(d) {
       return d.employeeId is string && d.employeeId.size() > 0
-        && d.baru is map && d.baru.keys().hasOnly(kolomBolehAjukan().concat(['tambahan']))
-        && d.lama is map && d.lama.keys().hasOnly(kandidatAjuan().concat(['tambahan']))
+        && d.baru is map && d.baru.keys().hasOnly(kolomBolehAjukan().concat(['tambahan', 'nik']))
+        && d.lama is map && d.lama.keys().hasOnly(kandidatAjuan().concat(['tambahan', 'nik']))
+        // NIK selalu boleh diajukan (v28), wajib 16 angka
+        && (!d.baru.keys().hasAny(['nik'])
+            || (d.baru.nik is string && d.baru.nik.matches('^[0-9]{16}$')))
         && d.baru.get('tambahan', {}) is map
         && d.baru.get('tambahan', {}).keys().hasOnly(tambahanBolehAjukan())
         && d.berubah is list;
@@ -625,6 +645,7 @@ service cloud.firestore {
         && e.get('bpjsKesehatan', '') == b.get('bpjsKesehatan', e.get('bpjsKesehatan', ''))
         && e.get('bpjsKetenagakerjaan', '') == b.get('bpjsKetenagakerjaan', e.get('bpjsKetenagakerjaan', ''))
         && e.get('statusPtkp', '') == b.get('statusPtkp', e.get('statusPtkp', ''))
+        && e.get('nik', '') == b.get('nik', e.get('nik', ''))
         // Kolom tambahan: setiap isian di ajuan sudah tercatat persis di employees.
         && e.get('tambahan', {}).diff(b.get('tambahan', {})).removedKeys().size() == 0
         && e.get('tambahan', {}).diff(b.get('tambahan', {})).changedKeys().size() == 0;
@@ -1581,8 +1602,9 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['diketahuiOleh', 'diketahuiPada', 'updatedAt'])
         ) || (
-          // Owner: "Disetujui oleh" atau menolak.
-          isOwner()
+          // Owner: "Disetujui oleh" atau menolak. Sejak v28 (16 Des 2026)
+          // Finance juga, kecuali izin pulang miliknya sendiri.
+          (isOwner() || (isFinance() && resource.data.employeeId != karyawanSaya()))
           && resource.data.status == 'MENUNGGU'
           && request.resource.data.status in ['DISETUJUI', 'DITOLAK']
           && request.resource.data.diff(resource.data).affectedKeys()

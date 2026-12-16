@@ -155,7 +155,7 @@ export async function ketahuiIzinKeluar(izin: IzinKeluar, oleh: string) {
   });
 }
 
-/** Owner menyetujui atau menolak. */
+/** Owner atau Finance (bukan izinnya sendiri) menyetujui atau menolak. */
 export async function putuskanIzinKeluar(izin: IzinKeluar, hasil: "DISETUJUI" | "DITOLAK", catatan: string, oleh: string) {
   if (hasil === "DITOLAK" && !catatan.trim()) throw new Error("Alasan penolakan wajib diisi.");
   await updateDoc(doc(dbClient(), KOLEKSI, izin.id), {

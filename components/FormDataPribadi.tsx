@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import FotoKaryawan from "@/components/FotoKaryawan";
 import { Field, Pesan } from "@/components/Field";
 import { ajukanDataPribadi } from "@/lib/data-ajuan-data";
+import { gantiFotoKaryawan } from "@/lib/data";
 import { cloudinarySiap, unggahFoto, FOLDER_PROFIL } from "@/lib/cloudinary";
 import { STATUS_PTKP } from "@/lib/constants";
 import {
@@ -17,8 +18,9 @@ import {
 import type { Employee } from "@/types";
 
 /* Form Beranda → Data pribadi. Kolom yang bisa diisi mengikuti Pengaturan
-   fitur (11 Des 2026); sisanya tampil terkunci. Semua perubahan tetap
-   lewat ajuan yang disetujui Finance. */
+   fitur (11 Des 2026); sisanya tampil terkunci. Perubahan lewat ajuan yang
+   disetujui Finance — kecuali foto profil, yang langsung berganti, dan NIK
+   yang selalu boleh diajukan (16 Des 2026). */
 
 const FIELD_TEKS = ["nickname", "phone", "address", "tanggalLahir", "jenisKelamin", "npwp", "bpjsKesehatan", "bpjsKetenagakerjaan", "statusPtkp", "bankName", "bankAccountNumber", "bankAccountName"];
 
@@ -50,6 +52,9 @@ export default function FormDataPribadi({
   onTerkirim: (pesan: string) => void;
 }) {
   const [isi, setIsi] = useState<Record<string, string>>(() => awal(karyawan));
+  const [nik, setNik] = useState(String(karyawan.nik || ""));
+  const [fotoKini, setFotoKini] = useState<string | undefined>(karyawan.profilePhotoUrl || undefined);
+  const [pesanFoto, setPesanFoto] = useState<string | null>(null);
   const [tambahan, setTambahan] = useState<Record<string, string>>(() => ({ ...(karyawan.tambahan || {}) }));
   const [fotoBaru, setFotoBaru] = useState<{ url: string; publicId: string } | null>(null);
   const [sibuk, setSibuk] = useState(false);
@@ -63,7 +68,7 @@ export default function FormDataPribadi({
   const tambahanTampil = urutanTambahan(pengaturan).filter(([, k]) => k.aktif && k.terlihat);
   const adaYangBisa =
     SEMUA_KOLOM.some((k) => kolomBoleh(pengaturan.bolehAjukan, k)) || pengaturan.tambahanBolehAjukan.length > 0;
-  const terkunciLain = SEMUA_KOLOM.filter((k) => !kolomBoleh(pengaturan.bolehAjukan, k)).map((k) => k.label);
+  const terkunciLain = SEMUA_KOLOM.filter((k) => !kolomBoleh(pengaturan.bolehAjukan, k) && k.kunci !== "foto").map((k) => k.label);
 
   function teks(k: string, opsi?: { inputMode?: "tel" | "numeric"; saring?: (v: string) => string }) {
     const c = kolom(k);
@@ -88,10 +93,7 @@ export default function FormDataPribadi({
       const berubah = await ajukanDataPribadi({
         karyawan,
         pengaturan,
-        baru: {
-          ...isi,
-          ...(fotoBaru ? { profilePhotoUrl: fotoBaru.url, profilePublicId: fotoBaru.publicId } : {}),
-        },
+        baru: { ...isi, nik },
         tambahanBaru: tambahan,
         olehUid,
         olehEmail,
@@ -111,9 +113,8 @@ export default function FormDataPribadi({
       {salah && <Pesan jenis="gagal" isi={salah} />}
 
       <div className="flex items-center gap-4">
-        <FotoKaryawan nama={karyawan.name} url={fotoBaru?.url || karyawan.profilePhotoUrl} px={64} />
-        {boleh("foto") ? (
-          <div>
+        <FotoKaryawan nama={karyawan.name} url={fotoBaru?.url || fotoKini} px={64} />
+        <div>
             <input
               ref={berkas}
               type="file"
@@ -125,7 +126,11 @@ export default function FormDataPribadi({
                 setSibuk(true);
                 try {
                   const hasil = await unggahFoto(file, FOLDER_PROFIL);
-                  setFotoBaru({ url: hasil.url, publicId: hasil.publicId });
+                  // Foto profil langsung berganti, tanpa ajuan (16 Des 2026).
+                  await gantiFotoKaryawan(karyawan.id, hasil.url, hasil.publicId, olehEmail);
+                  setFotoKini(hasil.url);
+                  setFotoBaru(null);
+                  setPesanFoto("Foto profil sudah diganti.");
                 } catch (err) {
                   setSalah(err instanceof Error ? err.message : "Foto gagal diunggah.");
                 } finally {
@@ -137,12 +142,26 @@ export default function FormDataPribadi({
             <button className="btn-ringan" disabled={sibuk || !cloudinarySiap()} onClick={() => berkas.current?.click()}>
               Ganti foto profil
             </button>
-            {fotoBaru && <p className="mt-1 text-xs text-muted">Foto baru ikut diajukan saat Ajukan perubahan.</p>}
+            {pesanFoto ? (
+              <p className="mt-1 text-xs text-emerald-700">{pesanFoto}</p>
+            ) : (
+              <p className="mt-1 text-xs text-muted">Langsung berganti, tanpa persetujuan.</p>
+            )}
           </div>
-        ) : (
-          <p className="text-xs text-muted">Foto profil hanya diganti Finance/Admin.</p>
-        )}
       </div>
+
+      <Field
+        label="NIK"
+        bantuan="16 angka sesuai KTP. Perubahan NIK perlu disetujui Finance dan diberitahukan ke Owner; NIK lama tetap tercatat."
+      >
+        <input
+          className="input-dasar"
+          inputMode="numeric"
+          maxLength={16}
+          value={nik}
+          onChange={(e) => setNik(e.target.value.replace(/\D/g, "").slice(0, 16))}
+        />
+      </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
         {teks("nickname")}
@@ -271,11 +290,11 @@ export default function FormDataPribadi({
       <div className="rounded-lg bg-surface p-3 text-xs text-muted">
         <p className="font-semibold text-ink">Yang hanya bisa diubah Finance/Admin</p>
         <p className="mt-1">
-          {[...KOLOM_SELALU_TERKUNCI, ...terkunciLain].join(", ")}. Kalau ada yang keliru, hubungi Finance.
+          {[...KOLOM_SELALU_TERKUNCI.filter((x) => x !== "NIK"), ...terkunciLain].join(", ")}. Kalau ada yang keliru, hubungi Finance.
         </p>
       </div>
 
-      {adaYangBisa && (
+      {(adaYangBisa || nik !== String(karyawan.nik || "")) && (
         <button className="btn-utama w-full" disabled={sibuk} onClick={kirim}>
           {sibuk ? "Menyimpan…" : "Ajukan perubahan"}
         </button>

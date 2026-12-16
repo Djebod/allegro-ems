@@ -26,6 +26,7 @@ import {
   tugaskanKaryawan,
   ubahKaryawan,
   ubahNikKaryawan,
+  gantiFotoKaryawan,
 } from "@/lib/data";
 import { useAuth } from "@/lib/auth";
 import { pantauPengaturanKaryawan } from "@/lib/data-pengaturan-fitur";
@@ -417,7 +418,7 @@ function Isi({ kode }: { kode: string }) {
             folder={FOLDER_PROFIL}
             urlSekarang={karyawan.profilePhotoUrl}
             onSelesai={async (url, publicId) => {
-              await ubahKaryawan(kode, { profilePhotoUrl: url, profilePublicId: publicId });
+              await gantiFotoKaryawan(kode, url, publicId, profile?.name || "");
               await muatKaryawan();
             }}
           />

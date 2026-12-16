@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { menuAktif, menuUntuk } from "@/lib/menu";
 import LabelTabel from "@/components/LabelTabel";
+import LoncengAjuan from "@/components/LoncengAjuan";
 
 const NAMA_PERAN: Record<string, string> = {
   ADMIN: "Admin",
@@ -415,7 +416,10 @@ export default function Shell({
               <h1 className="text-2xl font-bold tracking-tight text-allegro-700">{judul}</h1>
               {keterangan && <p className="mt-1 text-sm text-muted">{keterangan}</p>}
             </div>
-            {aksi}
+            <div className="flex flex-wrap items-center gap-3">
+              <LoncengAjuan />
+              {aksi}
+            </div>
           </div>
           {children}
         </main>

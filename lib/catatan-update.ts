@@ -27,6 +27,20 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-16",
+    judul: "Foto profil tanpa persetujuan, NIK bisa diajukan sendiri",
+    poin: [
+      { teks: "Foto profil bisa diganti sendiri dan langsung berlaku, tanpa menunggu persetujuan: Beranda → Data pribadi → Ganti foto profil." },
+      { teks: "NIK bisa diajukan sendiri di Beranda → Data pribadi (16 angka sesuai KTP). Berlaku setelah disetujui Finance; NIK lama tetap tercatat." },
+      {
+        teks: "Admin, Finance, HR, dan Owner bisa membantu mengganti foto profil karyawan lain di Data karyawan, termasuk karyawan yang NIK-nya masih sementara.",
+        peran: PENGELOLA,
+      },
+      { teks: "Lonceng 🔔 di kepala halaman: Owner melihat jumlah ajuan NIK yang menunggu, Finance melihat jumlah semua ajuan data yang menunggu.", peran: ["OWNER", "FINANCE"] },
+      { teks: "Kelola izin pulang: Finance kini bisa menyetujui atau menolak izin pulang (kecuali izin miliknya sendiri, yang tetap diputuskan Owner).", peran: ["OWNER", "FINANCE", "ADMIN", "HR"] },
+    ],
+  },
+  {
     tanggal: "2026-12-11",
     judul: "Pengaturan fitur: kolom data karyawan dan hak Allegro Project",
     poin: [
