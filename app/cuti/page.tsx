@@ -34,7 +34,11 @@ import {
   sisaTahunan,
   TEKS_TAHAP_CUTI,
   tahapCuti,
+  teksForm,
+  teksJamPengajuan,
+  teksLamaIzin,
 } from "@/lib/cuti";
+import { jadwalUntuk } from "@/lib/jadwal";
 import { tanggalHariIni, tanggalPendek } from "@/lib/absensi";
 import type { Employee, HariLibur, PengajuanCuti, SaldoCuti, StatusPengajuan } from "@/types";
 
@@ -67,6 +71,9 @@ function Isi() {
   const [jamKeluar, setJamKeluar] = useState("");
   const [jamKembali, setJamKembali] = useState("");
   const [keperluan, setKeperluan] = useState<"DINAS" | "PRIBADI">("PRIBADI");
+  const [lupaAbsen, setLupaAbsen] = useState<"MASUK" | "PULANG" | "KEDUANYA">("MASUK");
+  const [jamMasukAsli, setJamMasukAsli] = useState("");
+  const [jamPulangAsli, setJamPulangAsli] = useState("");
   const [alasan, setAlasan] = useState("");
   const [mendesak, setMendesak] = useState(false);
   const [lampiran, setLampiran] = useState<string | null>(null);
@@ -139,11 +146,29 @@ function Isi() {
 
   const aturan = JENIS_CUTI[jenis];
   const berbasisJam = Boolean(aturan?.berbasisJam);
+  const teks = teksForm(jenis);
+  const satuHari = Boolean(teks.satuHari);
+  /** Jenis yang cukup satu tanggal: tanggal selesai = tanggal mulai. */
+  const selesaiPakai = satuHari ? mulai : selesai;
 
   const jumlahHari = useMemo(
-    () => (berbasisJam ? 0 : hitungHariKerja(mulai, selesai, libur)),
-    [berbasisJam, mulai, selesai, libur]
+    () => (berbasisJam ? 0 : hitungHariKerja(mulai, selesaiPakai, libur)),
+    [berbasisJam, mulai, selesaiPakai, libur]
   );
+
+  // Datang terlambat / pulang lebih awal: jam seharusnya diisi otomatis
+  // dari jadwal karyawan (Sabtu pulang lebih awal), tetap bisa diubah.
+  useEffect(() => {
+    if (!buka) return;
+    const j = jadwalUntuk(karyawan || {}, mulai);
+    if (jenis === "DATANG_TERLAMBAT") {
+      setJamKeluar(j.masuk);
+      setJamKembali("");
+    } else if (jenis === "PULANG_AWAL") {
+      setJamKeluar("");
+      setJamKembali(j.pulang);
+    }
+  }, [buka, jenis, mulai, karyawan]);
 
   const lamaIzin = selisihJamIzin(jamKeluar, jamKembali);
 
@@ -171,7 +196,11 @@ function Isi() {
       return setSalah("Rentang tanggalnya belum benar, atau seluruhnya jatuh di hari libur.");
     }
     if (berbasisJam && lamaIzin <= 0) {
-      return setSalah("Jam keluar dan jam kembali belum benar.");
+      return setSalah(`${teks.jam1} dan ${teks.jam2} belum benar.`);
+    }
+    if (jenis === "LUPA_ABSEN") {
+      if (lupaAbsen !== "PULANG" && !jamMasukAsli) return setSalah("Isi jam sebenarnya datang.");
+      if (lupaAbsen !== "MASUK" && !jamPulangAsli) return setSalah("Isi jam sebenarnya pulang.");
     }
 
     setSibuk(true);
@@ -188,7 +217,7 @@ function Isi() {
         jenis,
         jumlahHari,
         tanggalMulai: mulai,
-        tanggalSelesai: selesai,
+        tanggalSelesai: selesaiPakai,
         saldo,
         mendesak,
         adaLampiran: Boolean(lampiran),
@@ -213,12 +242,19 @@ function Isi() {
         atasanId: karyawan.atasanId || "",
         jenis,
         tanggalMulai: mulai,
-        tanggalSelesai: berbasisJam ? mulai : selesai,
+        tanggalSelesai: berbasisJam ? mulai : selesaiPakai,
         jumlahHari,
         jamKeluar: berbasisJam ? jamKeluar : "",
         jamKembali: berbasisJam ? jamKembali : "",
         // Firestore menolak nilai undefined: kolom keperluan hanya dikirim untuk Meninggalkan kantor.
         ...(jenis === "MENINGGALKAN_KANTOR" ? { keperluan } : {}),
+        ...(jenis === "LUPA_ABSEN"
+          ? {
+              lupaAbsen,
+              jamMasukSebenarnya: lupaAbsen !== "PULANG" ? jamMasukAsli : "",
+              jamPulangSebenarnya: lupaAbsen !== "MASUK" ? jamPulangAsli : "",
+            }
+          : {}),
         alasan: alasan.trim() + catatanTambahan,
         lampiranUrl: lampiran,
         mendesak,
@@ -401,7 +437,7 @@ function Isi() {
                   <td className="whitespace-nowrap">
                     {tanggalPendek(p.tanggalMulai)}
                     {p.tanggalSelesai !== p.tanggalMulai && ` – ${tanggalPendek(p.tanggalSelesai)}`}
-                    {p.jamKeluar && ` · ${p.jamKeluar}–${p.jamKembali}`}
+                    {teksJamPengajuan(p) && ` · ${teksJamPengajuan(p)}`}
                   </td>
                   <td className="text-right">{p.jumlahHari || "—"}</td>
                   <td className="max-w-[220px]">
@@ -511,7 +547,7 @@ function Isi() {
                 />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Jam keluar" wajib>
+                <Field label={teks.jam1 || "Jam keluar"} wajib>
                   <input
                     type="time"
                     className="input-dasar"
@@ -519,7 +555,7 @@ function Isi() {
                     onChange={(e) => setJamKeluar(e.target.value)}
                   />
                 </Field>
-                <Field label="Jam kembali" wajib>
+                <Field label={teks.jam2 || "Jam kembali"} wajib>
                   <input
                     type="time"
                     className="input-dasar"
@@ -534,17 +570,68 @@ function Isi() {
                     lamaIzin > BATAS_IZIN_JAM ? "font-semibold text-bahaya" : "text-muted"
                   }`}
                 >
-                  Lama izin {lamaIzin} jam.
+                  {teksLamaIzin(jenis, lamaIzin)}
                   {lamaIzin > BATAS_IZIN_JAM
                     ? ` Lebih dari ${BATAS_IZIN_JAM} jam, akan dihitung setengah hari kerja.`
                     : ""}
                 </p>
               )}
             </>
+          ) : satuHari ? (
+            <>
+              <Field label="Tanggal" wajib>
+                <input
+                  type="date"
+                  className="input-dasar"
+                  value={mulai}
+                  onChange={(e) => {
+                    setMulai(e.target.value);
+                    setSelesai(e.target.value);
+                  }}
+                />
+              </Field>
+              {jenis === "LUPA_ABSEN" && (
+                <>
+                  <Field label="Yang terlupa" wajib>
+                    <select
+                      className="input-dasar"
+                      value={lupaAbsen}
+                      onChange={(e) => setLupaAbsen(e.target.value as "MASUK" | "PULANG" | "KEDUANYA")}
+                    >
+                      <option value="MASUK">Lupa absen masuk</option>
+                      <option value="PULANG">Lupa absen pulang</option>
+                      <option value="KEDUANYA">Lupa absen masuk dan pulang</option>
+                    </select>
+                  </Field>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {lupaAbsen !== "PULANG" && (
+                      <Field label="Jam sebenarnya datang" wajib>
+                        <input
+                          type="time"
+                          className="input-dasar"
+                          value={jamMasukAsli}
+                          onChange={(e) => setJamMasukAsli(e.target.value)}
+                        />
+                      </Field>
+                    )}
+                    {lupaAbsen !== "MASUK" && (
+                      <Field label="Jam sebenarnya pulang" wajib>
+                        <input
+                          type="time"
+                          className="input-dasar"
+                          value={jamPulangAsli}
+                          onChange={(e) => setJamPulangAsli(e.target.value)}
+                        />
+                      </Field>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Tanggal mulai" wajib>
+                <Field label={teks.tglMulai} wajib>
                   <input
                     type="date"
                     className="input-dasar"
@@ -555,7 +642,7 @@ function Isi() {
                     }}
                   />
                 </Field>
-                <Field label="Tanggal selesai" wajib>
+                <Field label={teks.tglSelesai} wajib>
                   <input
                     type="date"
                     className="input-dasar"
@@ -571,7 +658,7 @@ function Isi() {
             </>
           )}
 
-          <Field label="Alasan / keperluan" wajib>
+          <Field label={teks.alasan} wajib>
             <textarea
               className="input-dasar"
               rows={2}
@@ -582,7 +669,7 @@ function Isi() {
 
           <div>
             <p className="mb-1 text-sm font-medium text-ink">
-              Lampiran {aturan?.wajibLampiran && <span className="text-bahaya">*</span>}
+              {teks.lampiran} {aturan?.wajibLampiran && <span className="text-bahaya">*</span>}
             </p>
             <input
               ref={berkas}

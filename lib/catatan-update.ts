@@ -27,6 +27,17 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-17",
+    judul: "Form cuti & izin menyesuaikan jenisnya",
+    poin: [
+      { teks: "Datang terlambat: isiannya kini 'Jam masuk kerja seharusnya' (terisi otomatis dari jadwal) dan 'Perkiraan jam datang', dengan keterangan lama terlambatnya." },
+      { teks: "Pulang lebih awal: isiannya 'Jam pulang' dan 'Jam pulang seharusnya' (otomatis 17:00, Sabtu sesuai jadwal)." },
+      { teks: "Langsung ke lapangan, Meeting di luar, dan Lupa absen cukup satu tanggal. Dinas luar memakai tanggal berangkat dan tanggal kembali." },
+      { teks: "Lupa absen: pilih yang terlupa (masuk, pulang, atau keduanya) dan isi jam sebenarnya. Foto sedang bekerja tetap wajib." },
+      { teks: "Kolom alasan dan lampiran ikut menyesuaikan, misalnya 'Nama proyek / lokasi lapangan' atau 'Surat dokter' untuk sakit. Riwayat dan layar persetujuan juga menampilkan jamnya dengan kalimat yang jelas." },
+    ],
+  },
+  {
     tanggal: "2026-12-16",
     judul: "Foto profil tanpa persetujuan, NIK bisa diajukan sendiri",
     poin: [

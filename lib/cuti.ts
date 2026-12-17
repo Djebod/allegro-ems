@@ -198,6 +198,86 @@ export function selisihJamIzin(jamKeluar?: string, jamKembali?: string): number 
 }
 
 /**
+ * Tulisan isian form per jenis (Bang Syam, 17 Des 2026). Datanya tetap
+ * disimpan di kolom yang sama (jamKeluar/jamKembali, tanggalMulai/
+ * tanggalSelesai) supaya rekap absensi dan denda telat tidak berubah:
+ * - Datang terlambat: jamKeluar = jam masuk seharusnya, jamKembali = perkiraan datang
+ * - Pulang lebih awal: jamKeluar = jam pulang, jamKembali = jam pulang seharusnya
+ */
+export interface TeksForm {
+  jam1?: string;
+  jam2?: string;
+  /** Cukup satu tanggal (tanggalSelesai = tanggalMulai). */
+  satuHari?: boolean;
+  tglMulai: string;
+  tglSelesai: string;
+  alasan: string;
+  lampiran: string;
+}
+
+export function teksForm(jenis: string): TeksForm {
+  const dasar: TeksForm = {
+    tglMulai: "Tanggal mulai",
+    tglSelesai: "Tanggal selesai",
+    alasan: "Alasan / keperluan",
+    lampiran: "Lampiran",
+  };
+  switch (jenis) {
+    case "DATANG_TERLAMBAT":
+      return { ...dasar, jam1: "Jam masuk kerja seharusnya", jam2: "Perkiraan jam datang" };
+    case "PULANG_AWAL":
+      return { ...dasar, jam1: "Jam pulang", jam2: "Jam pulang seharusnya" };
+    case "MENINGGALKAN_KANTOR":
+      return { ...dasar, jam1: "Jam keluar", jam2: "Perkiraan jam kembali" };
+    case "DINAS_LUAR":
+      return { ...dasar, tglMulai: "Tanggal berangkat", tglSelesai: "Tanggal kembali", alasan: "Tujuan & keperluan dinas" };
+    case "LANGSUNG_KE_LAPANGAN":
+      return { ...dasar, satuHari: true, alasan: "Nama proyek / lokasi lapangan" };
+    case "MEETING":
+      return { ...dasar, satuHari: true, alasan: "Meeting dengan siapa & di mana" };
+    case "LUPA_ABSEN":
+      return { ...dasar, satuHari: true, alasan: "Kronologi", lampiran: "Foto sedang bekerja" };
+    case "TIDAK_MASUK_KERJA":
+      return { ...dasar, tglMulai: "Tanggal", tglSelesai: "Sampai tanggal" };
+    case "SAKIT":
+      return { ...dasar, tglMulai: "Mulai sakit", tglSelesai: "Sampai tanggal", lampiran: "Surat dokter" };
+    default:
+      return dasar;
+  }
+}
+
+function angkaJam(jam: number): string {
+  return String(jam).replace(".", ",");
+}
+
+/** Keterangan lama izin per jam di bawah isian jam. */
+export function teksLamaIzin(jenis: string, jam: number): string {
+  if (jenis === "DATANG_TERLAMBAT") return `Terlambat ± ${angkaJam(jam)} jam.`;
+  if (jenis === "PULANG_AWAL") return `Pulang ± ${angkaJam(jam)} jam lebih awal.`;
+  return `Lama izin ${angkaJam(jam)} jam.`;
+}
+
+const TEKS_LUPA: Record<string, string> = { MASUK: "absen masuk", PULANG: "absen pulang", KEDUANYA: "absen masuk & pulang" };
+
+/** Ringkasan jam untuk riwayat dan layar persetujuan; "" bila tidak ada. */
+export function teksJamPengajuan(
+  p: Pick<PengajuanCuti, "jenis" | "jamKeluar" | "jamKembali" | "lupaAbsen" | "jamMasukSebenarnya" | "jamPulangSebenarnya">
+): string {
+  if (p.jenis === "LUPA_ABSEN" && p.lupaAbsen) {
+    const jam = [
+      p.jamMasukSebenarnya ? `datang ${p.jamMasukSebenarnya}` : "",
+      p.jamPulangSebenarnya ? `pulang ${p.jamPulangSebenarnya}` : "",
+    ].filter(Boolean).join(", ");
+    return `lupa ${TEKS_LUPA[p.lupaAbsen] || "absen"}${jam ? ` (${jam})` : ""}`;
+  }
+  if (!p.jamKeluar) return "";
+  if (p.jenis === "DATANG_TERLAMBAT") return `seharusnya masuk ${p.jamKeluar}, datang ± ${p.jamKembali}`;
+  if (p.jenis === "PULANG_AWAL") return `pulang ${p.jamKeluar}, seharusnya ${p.jamKembali}`;
+  if (p.jenis === "MENINGGALKAN_KANTOR") return `keluar ${p.jamKeluar}, kembali ± ${p.jamKembali}`;
+  return `${p.jamKeluar}–${p.jamKembali}`;
+}
+
+/**
  * Menghitung hari kerja antara dua tanggal.
  * Perusahaan bekerja enam hari; Minggu dan seluruh hari libur yang
  * terdaftar tidak dihitung sebagai pemakaian cuti.

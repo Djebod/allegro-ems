@@ -32,6 +32,7 @@ import {
   sisaSakit,
   sisaTahunan,
   tahapCuti,
+  teksJamPengajuan,
 } from "@/lib/cuti";
 import { BATAS_BATAL_CUTI_JAM } from "@/lib/constants";
 import { tanggalPendek } from "@/lib/absensi";
@@ -329,7 +330,7 @@ function Isi() {
                       {tanggalPendek(p.tanggalMulai)}
                       {p.tanggalSelesai !== p.tanggalMulai &&
                         ` – ${tanggalPendek(p.tanggalSelesai)}`}
-                      {p.jamKeluar && ` · ${p.jamKeluar}–${p.jamKembali}`}
+                      {teksJamPengajuan(p) && ` · ${teksJamPengajuan(p)}`}
                     </td>
                     <td className="text-right">{p.jumlahHari || "—"}</td>
                     <td className="whitespace-nowrap text-xs">
@@ -566,7 +567,7 @@ function Isi() {
               <p className="mt-1 text-muted">
                 {putus.tanggalMulai}
                 {putus.tanggalSelesai !== putus.tanggalMulai && ` sampai ${putus.tanggalSelesai}`}
-                {putus.jamKeluar && ` · ${putus.jamKeluar}–${putus.jamKembali}`}
+                {teksJamPengajuan(putus) && ` · ${teksJamPengajuan(putus)}`}
               </p>
               <p className="mt-2 text-muted">{putus.alasan}</p>
               {putus.mendesak && (

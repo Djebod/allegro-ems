@@ -590,6 +590,10 @@ export interface PengajuanCuti {
   jamKeluar?: string;
   jamKembali?: string;
   keperluan?: "DINAS" | "PRIBADI";
+  /** Khusus Lupa absen (17 Des 2026): absen mana yang terlupa dan jam sebenarnya. */
+  lupaAbsen?: "MASUK" | "PULANG" | "KEDUANYA";
+  jamMasukSebenarnya?: string;
+  jamPulangSebenarnya?: string;
 
   alasan: string;
   lampiranUrl?: string | null;
