@@ -15,7 +15,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { dbClient } from "@/lib/firebase";
-import { JATAH_SAKIT, JENIS_CUTI, alurFinance, jatahTahunanUntuk } from "@/lib/cuti";
+import { JENIS_CUTI, alurFinance, jatahTahunanUntuk, kartuSaldoBaru } from "@/lib/cuti";
 import type {
   Employee,
   HariLibur,
@@ -120,14 +120,7 @@ export async function siapkanSaldo(karyawan: Employee, tahun: number, oleh: stri
   if (ada.exists()) return;
 
   await setDoc(ref, {
-    employeeId: karyawan.id,
-    employeeName: karyawan.name,
-    tahun,
-    jatahTahunan: jatahTahunanUntuk(karyawan.joinDate, tahun),
-    penyesuaian: 0,
-    tahunanTerpakai: 0,
-    jatahSakit: JATAH_SAKIT,
-    sakitTerpakai: 0,
+    ...kartuSaldoBaru(karyawan, tahun),
     catatan: `Dibuat otomatis oleh ${oleh}`,
     updatedAt: serverTimestamp(),
   });
@@ -404,6 +397,28 @@ export async function putuskanPengajuan(opsi: {
         });
         saldoDipotong = true;
       }
+    } else if (aturan?.potongSaldo || aturan?.potongSakit) {
+      // Kartu tahun itu belum disiapkan HR (mis. cuti Januari yang disetujui
+      // di bulan Desember). Dulu potongannya diam-diam terlewat; sekarang
+      // kartunya dibuat dari tanggal masuk lalu langsung dipotong, dalam batch
+      // yang sama (19 Des 2026).
+      const emp = await getDoc(doc(db, "employees", opsi.pengajuan.employeeId));
+      const kartu = kartuSaldoBaru(
+        {
+          id: opsi.pengajuan.employeeId,
+          name: opsi.pengajuan.employeeName,
+          joinDate: emp.exists() ? (emp.data() as Employee).joinDate : undefined,
+        },
+        tahun
+      );
+      batch.set(ref, {
+        ...kartu,
+        tahunanTerpakai: aturan.potongSaldo ? opsi.pengajuan.jumlahHari : 0,
+        sakitTerpakai: aturan.potongSakit ? opsi.pengajuan.jumlahHari : 0,
+        catatan: `Dibuat otomatis saat menyetujui cuti, oleh ${opsi.oleh}`,
+        updatedAt: serverTimestamp(),
+      });
+      saldoDipotong = true;
     }
   }
 

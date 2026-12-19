@@ -324,6 +324,33 @@ export function jatahTahunanUntuk(joinDate: string | undefined, tahun: number): 
   return JATAH_TAHUNAN;
 }
 
+/**
+ * Isi kartu saldo yang baru, dihitung dari tanggal masuk. Dipakai saat HR
+ * menyiapkan kartu, saat persetujuan menemukan kartu tahun itu belum ada,
+ * dan sebagai perkiraan di form pengajuan (19 Des 2026: cuti Januari 2027
+ * ditolak karena form mengecek saldo 2026 yang sudah habis).
+ */
+export function kartuSaldoBaru(
+  karyawan: { id: string; name?: string; joinDate?: string },
+  tahun: number
+): Omit<SaldoCuti, "id" | "catatan" | "updatedAt"> {
+  return {
+    employeeId: karyawan.id,
+    employeeName: karyawan.name || "",
+    tahun,
+    jatahTahunan: jatahTahunanUntuk(karyawan.joinDate, tahun),
+    penyesuaian: 0,
+    tahunanTerpakai: 0,
+    jatahSakit: JATAH_SAKIT,
+    sakitTerpakai: 0,
+  };
+}
+
+/** Saldo yang dipotong sebuah pengajuan adalah saldo tahun tanggal mulainya. */
+export function tahunSaldo(tanggalMulai: string): number {
+  return Number(tanggalMulai.slice(0, 4));
+}
+
 export function sisaTahunan(saldo: SaldoCuti | null): number {
   if (!saldo) return 0;
   return saldo.jatahTahunan + saldo.penyesuaian - saldo.tahunanTerpakai;
@@ -369,6 +396,18 @@ export function periksaPengajuan(opsi: {
   const peringatan: string[] = [];
 
   if (!aturan) return { boleh: false, alasan: "Jenis cuti tidak dikenal.", peringatan };
+
+  // Saldo dipotong per tahun tanggal mulai, jadi cuti yang melewati
+  // pergantian tahun dipisah supaya potongannya jelas (Bang Syam, 19 Des 2026).
+  const tahunMulai = opsi.tanggalMulai.slice(0, 4);
+  const tahunSelesai = opsi.tanggalSelesai?.slice(0, 4);
+  if (tahunSelesai && tahunSelesai !== tahunMulai) {
+    return {
+      boleh: false,
+      alasan: `Pengajuan melewati pergantian tahun. Pisahkan jadi dua: sampai 31 Des ${tahunMulai}, lalu mulai 1 Jan ${tahunSelesai}.`,
+      peringatan,
+    };
+  }
 
   if (aturan.wajibLampiran && !opsi.adaLampiran) {
     return {

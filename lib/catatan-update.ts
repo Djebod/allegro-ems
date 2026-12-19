@@ -27,6 +27,20 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-19",
+    judul: "Cuti tahun depan bisa diajukan dari sekarang",
+    poin: [
+      { teks: "Cuti untuk tahun depan (misalnya Januari 2027) kini dicek terhadap saldo cuti tahun itu, bukan sisa tahun ini. Saldo tahun baru mulai dari jatah baru; sisa tahun lalu tidak dibawa." },
+      { teks: "Form menampilkan sisa cuti tahun yang akan dipotong. Bila kartu cuti tahun itu belum dibuat, sisanya diperkirakan dari tanggal masuk." },
+      { teks: "Cuti yang melewati pergantian tahun (misalnya 30 Des sampai 2 Jan) dipisah jadi dua pengajuan: sampai 31 Des, lalu mulai 1 Jan." },
+      { teks: "Hari kerja di bulan Januari kini dihitung dengan daftar hari libur tahun yang benar." },
+      {
+        teks: "Menyetujui cuti tahun depan langsung membuat kartu saldo tahun itu (jatah dari tanggal masuk) dan memotongnya. Sebelumnya potongan terlewat bila kartunya belum disiapkan.",
+        peran: PENGELOLA,
+      },
+    ],
+  },
+  {
     tanggal: "2026-12-17",
     judul: "Form cuti & izin menyesuaikan jenisnya",
     poin: [

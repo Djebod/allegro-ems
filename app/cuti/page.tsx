@@ -28,6 +28,7 @@ import {
   batasSuratSakit,
   bolehSusulSurat,
   hitungHariKerja,
+  kartuSaldoBaru,
   periksaPengajuan,
   selisihJamIzin,
   sisaSakit,
@@ -36,6 +37,7 @@ import {
   tahapCuti,
   teksForm,
   teksJamPengajuan,
+  tahunSaldo,
   teksLamaIzin,
 } from "@/lib/cuti";
 import { jadwalUntuk } from "@/lib/jadwal";
@@ -151,9 +153,55 @@ function Isi() {
   /** Jenis yang cukup satu tanggal: tanggal selesai = tanggal mulai. */
   const selesaiPakai = satuHari ? mulai : selesai;
 
+  // Cuti dicek terhadap saldo & hari libur TAHUN TANGGAL CUTINYA, bukan tahun
+  // berjalan (19 Des 2026: cuti 4 Jan 2027 ditolak karena saldo 2026 habis).
+  const tahunCuti = tahunSaldo(mulai) || tahun;
+  const tahunAkhir = tahunSaldo(selesaiPakai) || tahunCuti;
+  const [saldoLain, setSaldoLain] = useState<SaldoCuti | null>(null);
+  const [liburLain, setLiburLain] = useState<HariLibur[]>([]);
+
+  useEffect(() => {
+    if (!buka || !employeeId) return;
+    let batal = false;
+    const tahunLain = [tahunCuti, tahunAkhir].filter((t, i, a) => t !== tahun && a.indexOf(t) === i);
+    Promise.all([
+      tahunCuti !== tahun ? ambilSaldo(employeeId, tahunCuti).catch(() => null) : Promise.resolve(null),
+      Promise.all(tahunLain.map((t) => ambilHariLibur(t).catch(() => [] as HariLibur[]))),
+    ]).then(([s, l]) => {
+      if (batal) return;
+      setSaldoLain(s);
+      setLiburLain(l.flat());
+    });
+    return () => {
+      batal = true;
+    };
+  }, [buka, employeeId, tahun, tahunCuti, tahunAkhir]);
+
+  /**
+   * Saldo untuk memeriksa pengajuan. Kalau kartu tahun itu belum disiapkan HR,
+   * dihitung dari tanggal masuk dikurangi cuti tahun itu yang sudah disetujui;
+   * kartunya dibuat otomatis saat pengajuan disetujui.
+   */
+  const saldoKartu = tahunCuti === tahun ? saldo : saldoLain;
+  const saldoCek = useMemo<SaldoCuti | null>(() => {
+    if (saldoKartu) return saldoKartu;
+    if (!karyawan) return null;
+    const disetujui = riwayat.filter(
+      (p) => p.status === "DISETUJUI" && !p.saldoDipotong && tahunSaldo(p.tanggalMulai) === tahunCuti
+    );
+    const pakai = (f: (j: string) => boolean | undefined) =>
+      disetujui.filter((p) => f(p.jenis)).reduce((n, p) => n + (p.jumlahHari || 0), 0);
+    return {
+      id: "",
+      ...kartuSaldoBaru(karyawan, tahunCuti),
+      tahunanTerpakai: pakai((j) => JENIS_CUTI[j]?.potongSaldo),
+      sakitTerpakai: pakai((j) => JENIS_CUTI[j]?.potongSakit),
+    };
+  }, [saldoKartu, karyawan, riwayat, tahunCuti]);
+
   const jumlahHari = useMemo(
-    () => (berbasisJam ? 0 : hitungHariKerja(mulai, selesaiPakai, libur)),
-    [berbasisJam, mulai, selesaiPakai, libur]
+    () => (berbasisJam ? 0 : hitungHariKerja(mulai, selesaiPakai, [...libur, ...liburLain])),
+    [berbasisJam, mulai, selesaiPakai, libur, liburLain]
   );
 
   // Datang terlambat / pulang lebih awal: jam seharusnya diisi otomatis
@@ -218,7 +266,7 @@ function Isi() {
         jumlahHari,
         tanggalMulai: mulai,
         tanggalSelesai: selesaiPakai,
-        saldo,
+        saldo: saldoCek,
         mendesak,
         adaLampiran: Boolean(lampiran),
         beririsanSatuDivisi: beririsan,
@@ -655,6 +703,13 @@ function Isi() {
                 Terhitung <strong className="text-ink">{jumlahHari} hari kerja</strong>. Hari Minggu
                 dan hari libur yang terdaftar tidak dihitung.
               </p>
+              {aturan?.potongSaldo && tahunCuti !== tahun && (
+                <p className="text-xs text-muted">
+                  Memotong cuti tahunan <strong className="text-ink">{tahunCuti}</strong>: sisa{" "}
+                  <strong className="text-ink">{sisaTahunan(saldoCek)} hari</strong>
+                  {!saldoKartu && " (perkiraan dari tanggal masuk; kartunya dibuat saat disetujui)"}.
+                </p>
+              )}
             </>
           )}
 

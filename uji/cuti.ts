@@ -1,4 +1,4 @@
-import { JATAH_TAHUNAN, adaSuratSakit, batasSuratSakit, bolehBatalDireksi, bolehSusulSurat, jatahTahunanUntuk, tahapCuti } from "@/lib/cuti";
+import { JATAH_TAHUNAN, adaSuratSakit, kartuSaldoBaru, periksaPengajuan, sisaTahunan, tahunSaldo, batasSuratSakit, bolehBatalDireksi, bolehSusulSurat, jatahTahunanUntuk, tahapCuti } from "@/lib/cuti";
 import { cutiDalamRentang, cutiPadaTanggal, mingguBulan, tampilDiKalender } from "@/lib/kalender-cuti";
 
 let lolos = 0, gagal = 0;
@@ -66,6 +66,32 @@ const daftar = [
 cek("cuti pada 3 Des urut nama", cutiPadaTanggal(daftar, "2026-12-03").map((p) => p.employeeName), ["Ani", "Budi"]);
 cek("rentang bulan Des", cutiDalamRentang(daftar, "2026-12-01", "2026-12-31").length, 2);
 cek("ditolak tidak tampil", daftar.map(tampilDiKalender), [true, true, false]);
+
+/*
+ * Cuti tahun depan (19 Des 2026): diperiksa terhadap saldo tahun tanggal
+ * mulainya, bukan tahun berjalan; lintas tahun wajib dipisah.
+ */
+console.log("\n== Saldo per tahun cuti ==");
+const kartu2027 = { id: "", ...kartuSaldoBaru({ id: "K1", name: "Ani", joinDate: "2019-03-01" }, 2027) };
+cek("kartu baru karyawan lama: jatah penuh", sisaTahunan(kartu2027), JATAH_TAHUNAN);
+cek("kartu baru tahun kedua prorata", kartuSaldoBaru({ id: "K2", joinDate: "2026-08-10" }, 2027).jatahTahunan, 4);
+cek("tahun saldo = tahun tanggal mulai", tahunSaldo("2027-01-04"), 2027);
+const dasar = { jenis: "TAHUNAN", jumlahHari: 1, mendesak: true, adaLampiran: false, beririsanSatuDivisi: [] };
+cek(
+  "cuti 4 Jan 2027 dengan kartu 2027 boleh",
+  periksaPengajuan({ ...dasar, tanggalMulai: "2027-01-04", tanggalSelesai: "2027-01-04", saldo: kartu2027 }).boleh,
+  true
+);
+cek(
+  "saldo habis tetap ditolak",
+  periksaPengajuan({ ...dasar, tanggalMulai: "2027-01-04", tanggalSelesai: "2027-01-04", saldo: { ...kartu2027, tahunanTerpakai: 12 } }).boleh,
+  false
+);
+cek(
+  "lintas tahun ditolak",
+  periksaPengajuan({ ...dasar, jumlahHari: 3, tanggalMulai: "2026-12-30", tanggalSelesai: "2027-01-02", saldo: kartu2027 }).boleh,
+  false
+);
 
 console.log(`\n${lolos} lolos, ${gagal} gagal`);
 if (gagal > 0) process.exit(1);
