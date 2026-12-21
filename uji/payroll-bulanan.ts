@@ -332,13 +332,13 @@ const itKeluar = susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX
 cek("10 hari di luar masa kerja = dipotong 10 hari, uang rajin tetap", [itKeluar.hariTidakDibayar, itKeluar.potonganAlpa, itKeluar.layakUangRajin], [10, 10 * 168_000, true]);
 
 console.log("\n== Uang sisa cuti (gaji Desember 2026) ==");
-cek("tarif = gaji pokok / 28", [tarifUangSisaCuti(4_200_000), tarifUangSisaCuti(0)], [150_000, 0]);
+cek("tarif = gaji pokok / 26", [tarifUangSisaCuti(4_200_000), tarifUangSisaCuti(0)], [161_538, 0]);
 cek("bulan lain tidak ada", barisUangSisaCuti("2026-11", 4_200_000, 5), null);
 cek("0 hari tidak ada", barisUangSisaCuti("2026-12", 4_200_000, 0), null);
 const itCuti = susunItemBulanan({ ...dasarOto, bulan: "2026-12", rekap: rekapBersih, gaji: gajiX, jenisTunjangan: [], hariSisaCuti: 5 });
 const brsCuti = (itCuti.tunjangan || []).find((t) => t.jenisId === "__sisaCuti");
-cek("Desember 5 hari = 750.000, masuk total tunjangan", [brsCuti?.total, brsCuti?.jumlahSatuan, itCuti.totalTunjangan], [750_000, 5, 750_000]);
-cek("ikut kotor", itCuti.kotor, itCuti.gajiPokok + 750_000 + (itCuti.lembur || 0) + (itCuti.bonus || 0) + (itCuti.uangKerajinan || 0) + (itCuti.tambahanLain || 0));
+cek("Desember 5 hari = 807.690, masuk total tunjangan", [brsCuti?.total, brsCuti?.jumlahSatuan, itCuti.totalTunjangan], [807_690, 5, 807_690]);
+cek("ikut kotor", itCuti.kotor, itCuti.gajiPokok + 807_690 + (itCuti.lembur || 0) + (itCuti.bonus || 0) + (itCuti.uangKerajinan || 0) + (itCuti.tambahanLain || 0));
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

@@ -345,7 +345,7 @@ export const ID_BARIS_PENGALI = "__pengali";
 /** Id baris uang sisa cuti (gaji Desember 2026), juga bukan jenis tunjangan sungguhan. */
 export const ID_BARIS_SISA_CUTI = "__sisaCuti";
 
-/** Nilai satu hari sisa cuti yang diuangkan: gaji pokok / 28, tanpa tunjangan (Firda). */
+/** Nilai satu hari sisa cuti yang diuangkan: gaji pokok / 26, tanpa tunjangan (Firda). */
 export function tarifUangSisaCuti(gajiPokok: number): number {
   return gajiPokok > 0 ? Math.round(gajiPokok / PEMBAGI_UANG_SISA_CUTI) : 0;
 }

@@ -77,7 +77,7 @@ dijaga Security Rules, bukan cuma tombol.
 
 Permintaan Firda: sisa cuti tahunan 2026 yang belum terpakai dibayar di gaji
 Desember. Muncul otomatis sebagai baris **Uang Sisa Cuti 2026** (N hari x
-gaji pokok / 28, tanpa tunjangan) di rincian dan slip. Cuti yang masih
+gaji pokok / 26, tanpa tunjangan) di rincian dan slip. Cuti yang masih
 menunggu persetujuan dianggap terpakai. Mau mengoreksi jumlah hari: betulkan
 kartu saldo cuti lalu **Hitung ulang**.
 

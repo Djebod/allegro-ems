@@ -33,7 +33,7 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
       { teks: "Sisa cuti tahunan 2026 yang belum terpakai dibayarkan di gaji Desember dan tampil di slip sebagai \"Uang Sisa Cuti 2026\"." },
       { teks: "Sesudah gaji Desember disetujui, sisa cuti 2026 menjadi 0. Pengajuan cuti tahunan untuk sisa hari di bulan Desember ditolak, kecuali mendapat keringanan dari Ko Freddy." },
       {
-        teks: "Payroll Desember otomatis menambah baris Uang Sisa Cuti: sisa hari x gaji pokok / 28, tanpa tunjangan. Cuti yang masih menunggu persetujuan dianggap terpakai. Untuk mengoreksi, betulkan kartu saldo cuti lalu Hitung ulang.",
+        teks: "Payroll Desember otomatis menambah baris Uang Sisa Cuti: sisa hari x gaji pokok / 26, tanpa tunjangan. Cuti yang masih menunggu persetujuan dianggap terpakai. Untuk mengoreksi, betulkan kartu saldo cuti lalu Hitung ulang.",
         peran: GAJI_STAF,
       },
       {
