@@ -27,6 +27,22 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-21",
+    judul: "Sisa cuti 2026 diuangkan di gaji Desember",
+    poin: [
+      { teks: "Sisa cuti tahunan 2026 yang belum terpakai dibayarkan di gaji Desember dan tampil di slip sebagai \"Uang Sisa Cuti 2026\"." },
+      { teks: "Sesudah gaji Desember disetujui, sisa cuti 2026 menjadi 0. Pengajuan cuti tahunan untuk sisa hari di bulan Desember ditolak, kecuali mendapat keringanan dari Ko Freddy." },
+      {
+        teks: "Payroll Desember otomatis menambah baris Uang Sisa Cuti: sisa hari x gaji pokok / 28, tanpa tunjangan. Cuti yang masih menunggu persetujuan dianggap terpakai. Untuk mengoreksi, betulkan kartu saldo cuti lalu Hitung ulang.",
+        peran: GAJI_STAF,
+      },
+      {
+        teks: "Saat Ko Freddy menyetujui payroll Desember, sisa cuti 2026 tiap staf dicatat \"diuangkan\". Pengajuan cuti sesudahnya diberi tanda merah di Kelola cuti; kalau Ko Freddy menyetujui sebagai keringanan, upahnya dipotong manual di gaji Januari sebagai kasbon.",
+        peran: PENGELOLA,
+      },
+    ],
+  },
+  {
     tanggal: "2026-12-19",
     judul: "Cuti tahun depan bisa diajukan dari sekarang",
     poin: [
