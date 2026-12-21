@@ -1,5 +1,5 @@
 import { tanggalPembagiUpah } from "@/lib/periode-gaji";
-import { BULAN_MULAI_TANPA_PULANG_ALPA, BULAN_UANG_SISA_CUTI, HARI_PEMBAGI_TARIF_LEMBUR_STAF, JAM_PEMBAGI_TARIF_LEMBUR_STAF, PEMBAGI_UANG_SISA_CUTI } from "@/lib/constants";
+import { BULAN_MULAI_TANPA_PULANG_ALPA, BULAN_UANG_SISA_CUTI, HARI_PEMBAGI_TARIF_LEMBUR_STAF, JAM_PEMBAGI_TARIF_LEMBUR_STAF, PEMBAGI_UANG_SISA_CUTI, TARIF_INSENTIF_PROYEK } from "@/lib/constants";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import { hariLibur } from "@/lib/lembur";
 import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, CaraTunjangan, JenisTunjangan, PembagianBayar, StatusPayroll, TipeHitungGaji } from "@/types";
@@ -11,7 +11,8 @@ import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, It
  * dengan `npm run uji`.
  *
  *   Kotor     = gaji pokok + tunjangan + bonus + lembur + uang kerajinan
- *               + tambahan lain
+ *               + tambahan lain + insentif proyek + bonus admin
+ *               + bonus pengerjaan gajian
  *   Potongan  = denda telat + potongan alpa + potongan BPJS + potongan bon
  *               + potongan lain
  *   Diterima  = kotor - potongan
@@ -27,7 +28,8 @@ import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, It
  *             Keduanya masih bisa dikoreksi HR; hitung ulang hanya menimpa
  *             yang belum dikoreksi (lihat `pakaiKoreksi`).
  * Manual    : bonus, uang kerajinan (khusus Owner), tambahan lain,
- *             potongan lain.
+ *             potongan lain, insentif proyek ((proyek - pengurang asisten)
+ *             x tarif), bonus admin, bonus pengerjaan gajian (21 Des 2026).
  *
  * Potongan bon tidak pernah membuat gaji minus: dibatasi sisa bon dan
  * sisa gaji setelah potongan lain. Aturan yang sama dengan payroll mingguan.
@@ -147,6 +149,12 @@ export const KOLOM_MANUAL = [
   "uangKerajinan",
   "tambahanLain",
   "tambahanLainKet",
+  "insentifProyekJumlah",
+  "insentifProyekPengurang",
+  "insentifProyekTarif",
+  "insentifProyek",
+  "bonusAdmin",
+  "bonusPengerjaanGaji",
   "potonganLain",
   "potonganLainKet",
   "potonganBon",
@@ -436,6 +444,17 @@ export function usulanPotonganBon(bon: EmployeeLoan | undefined, bulan: string):
   return Math.min(cicilan, bon.remainingAmount);
 }
 
+/**
+ * Insentif proyek = (proyek ditangani - pengurang asisten) x tarif. Pengurang
+ * tidak bisa melebihi jumlah proyek (dijaga juga di rules).
+ */
+export function hitungInsentifProyek(jumlah: unknown, pengurang: unknown, tarif: unknown) {
+  const a = bulat(jumlah);
+  const b = Math.min(bulat(pengurang), a);
+  const t = bulat(tarif);
+  return { jumlah: a, pengurang: b, tarif: t, total: (a - b) * t };
+}
+
 /** Menghitung ulang kotor, potongan, dan diterima dari isian yang ada. */
 export function hitungAngka<T extends ItemBaru>(item: T): T {
   const bonus = bulat(item.bonus);
@@ -443,6 +462,9 @@ export function hitungAngka<T extends ItemBaru>(item: T): T {
   const lembur = bulat(item.lembur);
   const uangKerajinan = bulat(item.uangKerajinan);
   const tambahanLain = bulat(item.tambahanLain);
+  const ins = hitungInsentifProyek(item.insentifProyekJumlah, item.insentifProyekPengurang, item.insentifProyekTarif ?? TARIF_INSENTIF_PROYEK);
+  const bonusAdmin = bulat(item.bonusAdmin);
+  const bonusPengerjaanGaji = bulat(item.bonusPengerjaanGaji);
   const potonganAlpa = bulat(item.potonganAlpa);
   const potonganLain = bulat(item.potonganLain);
   const izinSetengahHari = bulat(item.izinSetengahHari);
@@ -454,7 +476,8 @@ export function hitungAngka<T extends ItemBaru>(item: T): T {
   const potonganBpjsKetenagakerjaan = sudahDipisah ? bulat(item.potonganBpjsKetenagakerjaan) : bulat(item.potonganBpjs);
   const potonganBpjs = potonganBpjsKesehatan + potonganBpjsKetenagakerjaan;
 
-  const kotor = item.gajiPokok + totalTunjangan + bonus + lembur + uangKerajinan + tambahanLain;
+  const kotor =
+    item.gajiPokok + totalTunjangan + bonus + lembur + uangKerajinan + tambahanLain + ins.total + bonusAdmin + bonusPengerjaanGaji;
   // BPJS ikut dipotong sebelum bon: iuran harus tetap dibayar, bon bisa
   // menunggu bulan berikutnya.
   const potonganNonBon = item.dendaTelat + potonganAlpa + potonganLain + potonganBpjs;
@@ -468,6 +491,12 @@ export function hitungAngka<T extends ItemBaru>(item: T): T {
     lembur,
     uangKerajinan,
     tambahanLain,
+    insentifProyekJumlah: ins.jumlah,
+    insentifProyekPengurang: ins.pengurang,
+    insentifProyekTarif: ins.tarif,
+    insentifProyek: ins.total,
+    bonusAdmin,
+    bonusPengerjaanGaji,
     potonganAlpa,
     potonganLain,
     izinSetengahHari,
@@ -663,6 +692,12 @@ export function susunItemBulanan(opsi: {
     uangKerajinan: lama.uangKerajinan ?? 0,
     tambahanLain: lama.tambahanLain ?? 0,
     tambahanLainKet: lama.tambahanLainKet ?? "",
+    insentifProyekJumlah: lama.insentifProyekJumlah ?? 0,
+    insentifProyekPengurang: lama.insentifProyekPengurang ?? 0,
+    insentifProyekTarif: lama.insentifProyekTarif ?? TARIF_INSENTIF_PROYEK,
+    insentifProyek: lama.insentifProyek ?? 0,
+    bonusAdmin: lama.bonusAdmin ?? 0,
+    bonusPengerjaanGaji: lama.bonusPengerjaanGaji ?? 0,
     potonganLain: lama.potonganLain ?? 0,
     potonganLainKet: lama.potonganLainKet ?? "",
     potonganBon: lama.potonganBon ?? usulanPotonganBon(opsi.bon, opsi.bulan),

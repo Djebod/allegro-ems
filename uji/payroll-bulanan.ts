@@ -1,4 +1,4 @@
-import { barisUangSisaCuti, tarifUangSisaCuti, hariLuarMasaKerja, tarifLemburStaf, jumlahPerBagian, periksaPembagian, rincianBayar, pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
+import { hitungInsentifProyek, barisUangSisaCuti, tarifUangSisaCuti, hariLuarMasaKerja, tarifLemburStaf, jumlahPerBagian, periksaPembagian, rincianBayar, pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import type { EmployeeLoan, GajiBulanan } from "@/types";
 
@@ -339,6 +339,13 @@ const itCuti = susunItemBulanan({ ...dasarOto, bulan: "2026-12", rekap: rekapBer
 const brsCuti = (itCuti.tunjangan || []).find((t) => t.jenisId === "__sisaCuti");
 cek("Desember 5 hari = 807.690, masuk total tunjangan", [brsCuti?.total, brsCuti?.jumlahSatuan, itCuti.totalTunjangan], [807_690, 5, 807_690]);
 cek("ikut kotor", itCuti.kotor, itCuti.gajiPokok + 807_690 + (itCuti.lembur || 0) + (itCuti.bonus || 0) + (itCuti.uangKerajinan || 0) + (itCuti.tambahanLain || 0));
+
+console.log("\n== Insentif proyek & bonus manual (21 Des 2026) ==");
+cek("rumus (18 - 5) x 100.000", hitungInsentifProyek(18, 5, 100_000), { jumlah: 18, pengurang: 5, tarif: 100_000, total: 1_300_000 });
+cek("pengurang melebihi proyek = 0", hitungInsentifProyek(2, 5, 100_000).total, 0);
+const itIns = hitungAngka({ ...itCuti, insentifProyekJumlah: 18, insentifProyekPengurang: 5, insentifProyekTarif: 100_000, bonusAdmin: 250_000, bonusPengerjaanGaji: 150_000 });
+cek("ikut kotor", [itIns.insentifProyek, itIns.kotor], [1_300_000, itCuti.kotor + 1_300_000 + 250_000 + 150_000]);
+cek("tarif kosong = bawaan 100.000", hitungAngka({ ...itCuti, insentifProyekJumlah: 3, insentifProyekTarif: undefined }).insentifProyek, 300_000);
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

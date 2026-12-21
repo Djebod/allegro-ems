@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 29 — ditulis 19 Des 2026 pukul 15.09 WIB
+//  VERSI RULES: 30 — ditulis 21 Des 2026 pukul 13.15 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v30 21 Des 2026 13.15  (Firda) payroll bulanan: isian manual insentif proyek ((proyek - pengurang asisten) x tarif, diperiksa rules), bonus admin, bonus pengerjaan gajian; ketiganya ikut kotor
 //   v29 19 Des 2026 15.09  (Bang Syam) [ADMIN PROYEK] upload RAB pengganti / section baru bernilai DI ATAS Rp10 miliar (totalRab di apRabHarga) hanya disetujui Direksi; sampai Rp10 miliar Head Admin boleh menyetujui dengan perluDiketahuiDireksi = true, lalu Direksi menandai diketahuiDireksiOleh/diketahuiDireksiAt (hanya kedua kolom itu, atas namanya sendiri, sekali)
 //   v28 16 Des 2026 09.42  (Bang Syam) foto profil diganti LANGSUNG tanpa ajuan: pemiliknya sendiri atau Admin/Finance/HR/Owner untuk siapa pun, hanya kolom foto (tanpa karyawanSah, jadi karyawan ber-NIK sementara tetap bisa); NIK boleh diajukan karyawan sendiri lewat ajuanDataKaryawan (16 angka, selalu terbuka), diterapkan bersama nikSebelumnya/nikDiubahOleh/nikDiubahPada; izin pulang (izinKeluar) boleh diputuskan Finance, kecuali izin miliknya sendiri
 //   v27 11 Des 2026 12.40  pengaturan fitur tab Allegro Project: pengaturanFitur/proyek (matiPeran 'izin|PERAN', matiOrang 'uid|izin') — hak yang DIMATIKAN dari peta IZIN bawaan Allegro Project (hanya mengurangi, disembunyikan di layar); dibaca warga proyek, diubah Admin/Finance EMS dengan logPengaturanFitur
@@ -1442,7 +1443,19 @@ service cloud.firestore {
              'tambahanLainKet', 'potonganLain', 'potonganLainKet', 'potonganBon',
              'potonganBpjs', 'potonganBpjsKesehatan', 'potonganBpjsKetenagakerjaan',
              'rekeningPembayar', 'catatan', 'kotor', 'totalPotongan', 'bersih', 'updatedAt',
-             'izinSetengahHari', 'pembagianBayar'])
+             'izinSetengahHari', 'pembagianBayar',
+             'insentifProyekJumlah', 'insentifProyekPengurang', 'insentifProyekTarif',
+             'insentifProyek', 'bonusAdmin', 'bonusPengerjaanGaji'])
+        // Insentif proyek (21 Des 2026): (proyek - pengurang asisten) x tarif,
+        // pengurang tidak melebihi jumlah proyek.
+        && request.resource.data.get('insentifProyekPengurang', 0) >= 0
+        && request.resource.data.get('insentifProyekTarif', 0) >= 0
+        && request.resource.data.get('insentifProyekPengurang', 0) <= request.resource.data.get('insentifProyekJumlah', 0)
+        && request.resource.data.get('insentifProyek', 0)
+             == (request.resource.data.get('insentifProyekJumlah', 0) - request.resource.data.get('insentifProyekPengurang', 0))
+              * request.resource.data.get('insentifProyekTarif', 0)
+        && request.resource.data.get('bonusAdmin', 0) >= 0
+        && request.resource.data.get('bonusPengerjaanGaji', 0) >= 0
         // Gaji dibagi ke beberapa rekening/proyek (v19): daftar, paling banyak 10.
         // Jumlahnya tidak melebihi gaji diperiksa aplikasi (rules tidak bisa menjumlah daftar).
         && (request.resource.data.get('pembagianBayar', []) is list
@@ -1462,6 +1475,8 @@ service cloud.firestore {
              + resource.data.get('totalTunjangan', 0) + request.resource.data.get('bonus', 0)
              + request.resource.data.lembur
              + request.resource.data.uangKerajinan + request.resource.data.tambahanLain
+             + request.resource.data.get('insentifProyek', 0) + request.resource.data.get('bonusAdmin', 0)
+             + request.resource.data.get('bonusPengerjaanGaji', 0)
         && request.resource.data.totalPotongan == resource.data.dendaTelat + request.resource.data.potonganAlpa
              + request.resource.data.potonganBon + request.resource.data.potonganLain
              + request.resource.data.get('potonganBpjs', 0)

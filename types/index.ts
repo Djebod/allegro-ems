@@ -1065,6 +1065,17 @@ export interface ItemPayrollBulanan {
   uangKerajinan: number;
   tambahanLain: number;
   tambahanLainKet: string;
+  /**
+   * Isian manual Firda tiap bulan (21 Des 2026). Insentif proyek =
+   * (proyek ditangani - pengurang asisten) x tarif per proyek; hasilnya
+   * disimpan di `insentifProyek` dan diperiksa rules. Kosong = 0.
+   */
+  insentifProyekJumlah?: number;
+  insentifProyekPengurang?: number;
+  insentifProyekTarif?: number;
+  insentifProyek?: number;
+  bonusAdmin?: number;
+  bonusPengerjaanGaji?: number;
   potonganLain: number;
   potonganLainKet: string;
   potonganBon: number;

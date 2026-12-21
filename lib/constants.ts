@@ -195,6 +195,9 @@ export const BULAN_MULAI_TANPA_PULANG_ALPA = "2026-12";
 export const BULAN_UANG_SISA_CUTI = "2026-12";
 export const PEMBAGI_UANG_SISA_CUTI = 26;
 
+/** Tarif bawaan insentif proyek per proyek (bisa diganti per orang di payroll bulanan). */
+export const TARIF_INSENTIF_PROYEK = 100_000;
+
 /**
  * Surat sakit boleh menyusul sampai sekian hari setelah tanggal masuk kembali
  * (hari sesudah sakit selesai): sakit 10-11, masuk 12, batas 15 (Firda, 10 Des 2026).

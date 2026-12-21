@@ -18,9 +18,8 @@ import type { Employee, ItemPayrollBulanan, SlipGaji } from "@/types";
  *                            sakit/alpa, data kasbon, SP, tanda tangan
  *                            Staff Keuangan dan Direktur Keuangan.
  *
- * Komponen yang belum ada di sistem (tunjangan jabatan, uang makan,
- * transport, bonus, tempat tinggal, pulsa, luar kota) tetap dicetak
- * barisnya dengan tanda "-" supaya bentuknya sama dengan form lama.
+ * Baris rincian yang angkanya kosong/0 tidak dicetak (Bang Syam, 21 Des
+ * 2026); hanya Gaji Pokok, TOTAL, dan jumlah transfer yang selalu ada.
  *
  * Slip dari payroll yang belum Dibayar diberi cap DRAF tembus pandang.
  */
@@ -289,53 +288,54 @@ function halamanGaji(doc: JsPDF, s: DataSlip, logoUrl: string | null, autoTable:
   };
 
   barisGaji("Gaji Pokok", "1", ribu(s.gajiPokok), "/bln", ribu(s.gajiPokok));
-  barisGaji("Lembur", s.lemburKet ? "" : "-", "", "", ribu(s.lembur));
-  if (s.lemburKet) {
-    doc.setFontSize(7);
-    doc.setTextColor(...REDUP);
-    doc.text(`(${s.lemburKet})`, xQty - 8, y - 4.6);
-    doc.setFontSize(8.5);
+  if (s.lembur) {
+    barisGaji("Lembur", s.lemburKet ? "" : "-", "", "", ribu(s.lembur));
+    if (s.lemburKet) {
+      doc.setFontSize(7);
+      doc.setTextColor(...REDUP);
+      doc.text(`(${s.lemburKet})`, xQty - 8, y - 4.6);
+      doc.setFontSize(8.5);
+    }
   }
-  barisGaji("Luar Kota", "", "", "", "-");
-  doc.setFontSize(7);
-  doc.setTextColor(...REDUP);
-  doc.text("(lewat reimburse proyek)", xQty - 8, y - 4.6);
-  doc.setFontSize(8.5);
 
-  y += 3;
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(...TINTA);
-  doc.text("TUNJANGAN", 40, y);
-  doc.setLineWidth(0.2);
-  doc.line(40, y + 0.8, 40 + doc.getTextWidth("TUNJANGAN"), y + 0.8);
-  y += 5;
-  doc.setFont("helvetica", "normal");
-  const tanpa = (l: string, satuan: string) => barisGaji(l, "-", "", satuan, "-", false, false);
-  // Jenis tunjangan diatur di aplikasi. Yang tidak didapat tetap dicetak "-"
-  // supaya bentuknya sama dengan form lama. Kalau belum ada yang diatur,
-  // dicetak daftar dari form lama.
-  const tunjangan = s.tunjangan?.length
-    ? s.tunjangan
-    : [
-        ["Tunjangan Jabatan", "BULAN"],
-        ["Uang Makan", "HARI"],
-        ["Uang Transport", "HARI"],
-        ["Tunjangan Tempat Tinggal", "BULAN"],
-        ["Uang Pulsa", "BULAN"],
-      ].map(([nama, satuan]) => ({ jenisId: nama, nama, satuan: satuan as "BULAN" | "HARI", tarif: 0, jumlahSatuan: 0, total: 0 }));
+  // Jenis tunjangan diatur di aplikasi; yang tidak didapat bulan ini tidak dicetak.
+  const tunjangan = (s.tunjangan || []).filter((t) => t.total);
+  const jumlahProyek = Math.max(0, (s.insentifProyekJumlah || 0) - (s.insentifProyekPengurang || 0));
+  const adaTambahan =
+    tunjangan.length > 0 || !!s.insentifProyek || !!s.bonusAdmin || !!s.bonusPengerjaanGaji || !!s.bonus || !!s.uangKerajinan;
+  if (adaTambahan) {
+    y += 3;
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(...TINTA);
+    doc.text("TUNJANGAN", 40, y);
+    doc.setLineWidth(0.2);
+    doc.line(40, y + 0.8, 40 + doc.getTextWidth("TUNJANGAN"), y + 0.8);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+  }
   tunjangan.forEach((t) => {
     const sat = `/${satuanTunjangan(t.satuan)}`;
-    if (t.total) barisGaji(t.nama.slice(0, 30), teksJumlahSatuan(t.jumlahSatuan), ribu(t.tarif), sat, ribu(t.total), false, false);
-    else tanpa(t.nama.slice(0, 30), sat);
+    barisGaji(t.nama.slice(0, 30), teksJumlahSatuan(t.jumlahSatuan), ribu(t.tarif), sat, ribu(t.total), false, false);
   });
-  barisGaji("Bonus Bulanan", "", "", "", ribu(s.bonus || 0), false, false);
-  if (s.uangKerajinan) barisGaji("Uang Rajin", "1", ribu(s.uangKerajinan), "/bln", ribu(s.uangKerajinan), false, false);
-  else tanpa("Uang Rajin", "/bln");
-  doc.setFontSize(7.5);
-  doc.setTextColor(...TINTA);
-  doc.text("(jika masuk full selama sebulan)", 26, y);
-  doc.setFontSize(8.5);
-  y += 4.6;
+  if (s.insentifProyek) {
+    barisGaji("Insentif Proyek", String(jumlahProyek), ribu(s.insentifProyekTarif || 0), "/proyek", ribu(s.insentifProyek), false, false);
+    doc.setFontSize(7);
+    doc.setTextColor(...REDUP);
+    doc.text(`(${s.insentifProyekJumlah || 0} proyek - ${s.insentifProyekPengurang || 0} pengurang asisten)`, xLabel + 2, y + 0.2);
+    doc.setFontSize(8.5);
+    y += 3;
+  }
+  if (s.bonusAdmin) barisGaji("Bonus Admin", "", "", "", ribu(s.bonusAdmin), false, false);
+  if (s.bonusPengerjaanGaji) barisGaji("Bonus Pengerjaan Gajian", "", "", "", ribu(s.bonusPengerjaanGaji), false, false);
+  if (s.bonus) barisGaji("Bonus Bulanan", "", "", "", ribu(s.bonus), false, false);
+  if (s.uangKerajinan) {
+    barisGaji("Uang Rajin", "1", ribu(s.uangKerajinan), "/bln", ribu(s.uangKerajinan), false, false);
+    doc.setFontSize(7.5);
+    doc.setTextColor(...TINTA);
+    doc.text("(jika masuk full selama sebulan)", 26, y);
+    doc.setFontSize(8.5);
+    y += 4.6;
+  }
   if (s.tambahanLain) {
     barisGaji(`Tambahan lain${s.tambahanLainKet ? ` (${s.tambahanLainKet})` : ""}`.slice(0, 40), "", "", "", ribu(s.tambahanLain), false, false);
   }
@@ -351,8 +351,8 @@ function halamanGaji(doc: JsPDF, s: DataSlip, logoUrl: string | null, autoTable:
   doc.text(ribu(s.kotor), xJml, y + 1, { align: "right" });
   y += 7;
 
-  barisGaji("Potongan Kasbon", "", "", "", ribu(s.potonganBon), true);
-  barisGaji("Potongan Telat", "", "", "", ribu(s.dendaTelat), true);
+  if (s.potonganBon) barisGaji("Potongan Kasbon", "", "", "", ribu(s.potonganBon), true);
+  if (s.dendaTelat) barisGaji("Potongan Telat", "", "", "", ribu(s.dendaTelat), true);
   if (s.potonganAlpa) barisGaji("Potongan Tidak Masuk", "", "", "", ribu(s.potonganAlpa), true);
   // BPJS dipisah di slip (client A6, 10 Okt 2026); slip lama hanya punya totalnya.
   if (s.potonganBpjsKesehatan || s.potonganBpjsKetenagakerjaan) {

@@ -42,6 +42,7 @@ const KOLOM: Kolom[] = [
   { judul: "Lembur", pendek: "Lembur", ambil: (i) => i.lembur, lebar: 11, uang: true, jumlah: true },
   { judul: "Uang kerajinan", pendek: "Kerajinan", ambil: (i) => i.uangKerajinan, lebar: 11, uang: true, jumlah: true },
   { judul: "Tambahan lain", pendek: "Tambahan", ambil: (i) => i.tambahanLain, lebar: 11, uang: true, jumlah: true },
+  { judul: "Insentif & bonus", pendek: "Insentif", ambil: (i) => (i.insentifProyek || 0) + (i.bonusAdmin || 0) + (i.bonusPengerjaanGaji || 0), lebar: 11, uang: true, jumlah: true },
   { judul: "Kotor", pendek: "Kotor", ambil: (i) => i.kotor, lebar: 13, uang: true, jumlah: true },
   { judul: "Denda telat", pendek: "Denda", ambil: (i) => i.dendaTelat, lebar: 11, uang: true, jumlah: true },
   { judul: "Potongan tidak masuk", pendek: "Pot. tdk masuk", ambil: (i) => i.potonganAlpa, lebar: 11, uang: true, jumlah: true },
@@ -64,6 +65,9 @@ function keterangan(i: ItemPayrollBulanan): string {
   return [
     i.lemburKet && `Lembur: ${i.lemburKet}`,
     i.tambahanLainKet && `Tambahan: ${i.tambahanLainKet}`,
+    i.insentifProyek && `Insentif proyek: (${i.insentifProyekJumlah || 0} - ${i.insentifProyekPengurang || 0}) x ${ribu(i.insentifProyekTarif || 0)}`,
+    i.bonusAdmin && `Bonus admin: ${ribu(i.bonusAdmin)}`,
+    i.bonusPengerjaanGaji && `Bonus pengerjaan gajian: ${ribu(i.bonusPengerjaanGaji)}`,
     i.potonganLainKet && `Potongan: ${i.potonganLainKet}`,
     i.catatan,
   ]

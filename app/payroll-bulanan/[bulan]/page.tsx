@@ -45,7 +45,7 @@ import { namaBerkasSlip, pratinjauSlipPdf, unduhSlipPdf } from "@/lib/slip-gaji"
 import { ambilLemburDisetujui } from "@/lib/data-lembur";
 import { totalJamLemburDisetujui, totalJamMasukLiburDisetujui } from "@/lib/lembur";
 import { semuaKaryawan, semuaProyek } from "@/lib/data";
-import { BULAN_MULAI_CUT_OFF_GAJI, REKENING_PEMBAYAR } from "@/lib/constants";
+import { BULAN_MULAI_CUT_OFF_GAJI, REKENING_PEMBAYAR, TARIF_INSENTIF_PROYEK } from "@/lib/constants";
 import type { ItemPayrollBulanan, PayrollBulanan, PembagianBayar, PengajuanLembur, Project, SlipGaji, StatusPayroll } from "@/types";
 
 const TOMBOL_MAJU: Record<StatusPayroll, string> = {
@@ -246,6 +246,12 @@ function Isi({ bulan }: { bulan: string }) {
       uangKerajinan: i.uangKerajinan,
       tambahanLain: i.tambahanLain,
       tambahanLainKet: i.tambahanLainKet,
+      insentifProyekJumlah: i.insentifProyekJumlah || 0,
+      insentifProyekPengurang: i.insentifProyekPengurang || 0,
+      insentifProyekTarif: i.insentifProyekTarif ?? TARIF_INSENTIF_PROYEK,
+      insentifProyek: i.insentifProyek || 0,
+      bonusAdmin: i.bonusAdmin || 0,
+      bonusPengerjaanGaji: i.bonusPengerjaanGaji || 0,
       potonganLain: i.potonganLain,
       potonganLainKet: i.potonganLainKet,
       potonganBon: i.potonganBon,
@@ -528,6 +534,7 @@ function Isi({ bulan }: { bulan: string }) {
               <th className="text-right">Lembur</th>
               <th className="text-right">Kerajinan</th>
               <th className="text-right">Tambahan</th>
+              <th className="whitespace-nowrap text-right">Insentif &amp; bonus</th>
               <th className="text-right">Kotor</th>
               <th className="text-right">Denda</th>
               <th className="text-right">Pot. tidak masuk</th>
@@ -565,6 +572,7 @@ function Isi({ bulan }: { bulan: string }) {
                   <td className="text-right">{r(i.lembur)}</td>
                   <td className="text-right">{r(i.uangKerajinan)}</td>
                   <td className="text-right">{r(i.tambahanLain)}</td>
+                  <td className="text-right">{r((i.insentifProyek || 0) + (i.bonusAdmin || 0) + (i.bonusPengerjaanGaji || 0))}</td>
                   <td className="text-right font-semibold text-ink">{r(i.kotor)}</td>
                   <td className="text-right">{r(i.dendaTelat)}</td>
                   <td className="text-right">{r(i.potonganAlpa)}</td>
@@ -773,6 +781,38 @@ function Isi({ bulan }: { bulan: string }) {
               <Field label="Keterangan tambahan">
                 <input className="input-dasar" disabled={!bisaUbah} value={isian.tambahanLainKet}
                   onChange={(e) => set("tambahanLainKet")(e.target.value)} />
+              </Field>
+            </div>
+
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Insentif &amp; bonus (isi manual)</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Proyek yang ditangani">
+                <input className="input-dasar" inputMode="numeric" disabled={!bisaUbah} placeholder="0"
+                  value={isian.insentifProyekJumlah || ""}
+                  onChange={(e) => set("insentifProyekJumlah")(Number(e.target.value.replace(/\D/g, "")) || 0)} />
+              </Field>
+              <Field label="Pengurang asisten">
+                <input className="input-dasar" inputMode="numeric" disabled={!bisaUbah} placeholder="0"
+                  value={isian.insentifProyekPengurang || ""}
+                  onChange={(e) => set("insentifProyekPengurang")(Number(e.target.value.replace(/\D/g, "")) || 0)} />
+              </Field>
+              <Field label="Tarif per proyek">
+                <IsianRupiah nilai={isian.insentifProyekTarif || 0} ubah={set("insentifProyekTarif")} mati={!bisaUbah} />
+              </Field>
+            </div>
+            {pratinjau && (
+              <p className={`text-xs ${(isian.insentifProyekPengurang || 0) > (isian.insentifProyekJumlah || 0) ? "font-semibold text-bahaya" : "text-muted"}`}>
+                Insentif proyek = ({pratinjau.insentifProyekJumlah || 0} − {pratinjau.insentifProyekPengurang || 0}) × {r(pratinjau.insentifProyekTarif || 0)} ={" "}
+                <b className="text-ink">{r(pratinjau.insentifProyek || 0)}</b>
+                {(isian.insentifProyekPengurang || 0) > (isian.insentifProyekJumlah || 0) && " · pengurang melebihi jumlah proyek, dianggap sama dengan jumlah proyek"}
+              </p>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Bonus admin">
+                <IsianRupiah nilai={isian.bonusAdmin || 0} ubah={set("bonusAdmin")} mati={!bisaUbah} />
+              </Field>
+              <Field label="Bonus pengerjaan gajian">
+                <IsianRupiah nilai={isian.bonusPengerjaanGaji || 0} ubah={set("bonusPengerjaanGaji")} mati={!bisaUbah} />
               </Field>
             </div>
 

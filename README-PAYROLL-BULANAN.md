@@ -73,6 +73,17 @@ dijaga Security Rules, bukan cuma tombol.
 - Pembagi potongan alpa → sama.
 - Slip gaji PDF per orang.
 
+## Insentif proyek, bonus admin, bonus pengerjaan gajian (21 Des 2026)
+
+Diisi manual oleh Firda tiap bulan di tombol **Isi** per orang (bagian
+"Insentif & bonus"). Insentif proyek = (proyek yang ditangani - pengurang
+asisten) x tarif per proyek (bawaan Rp100.000, bisa diganti). Ketiganya ikut
+kotor dan muncul di slip hanya bila ada angkanya. Kalau jenis tunjangan
+"Bonus Admin" / "Bonus Pengerjaan Gajian" masih aktif di tab Tunjangan,
+nonaktifkan supaya tidak dobel.
+
+Slip: baris yang angkanya 0 tidak dicetak.
+
 ## Uang sisa cuti - khusus gaji Desember 2026 (21 Des 2026)
 
 Permintaan Firda: sisa cuti tahunan 2026 yang belum terpakai dibayar di gaji

@@ -339,6 +339,10 @@ Permintaan client lewat Bang Syam: gaji staf kantor di-cut-off **tanggal 26**, b
 
 **Excel absensi per karyawan**: Rekap bulanan → "Excel per karyawan" (satu lembar per orang) dan tombol "Excel" per baris. Bentuknya meniru lembar *Attendance Info* mesin fingerprint lama. Datanya `susunKartuAbsen()` di `lib/kartu-absen.ts` (murni, diuji), berkasnya `lib/ekspor-kartu-absen.ts`. **Pratinjau slip perorangan**: Payroll bulanan → "Pratinjau slip" per baris, PDF tampil di modal (`pratinjauSlipPdf` di `lib/slip-gaji.ts`), cap DRAF selama belum dibayar.
 
+### Insentif proyek & bonus manual (Firda, 21 Des 2026; rules v30)
+
+Kolom manual baru di `payrollBulananItems`: `insentifProyekJumlah`, `insentifProyekPengurang`, `insentifProyekTarif` (bawaan `TARIF_INSENTIF_PROYEK`), `insentifProyek` (= (jumlah - pengurang) x tarif, `hitungInsentifProyek()`), `bonusAdmin`, `bonusPengerjaanGaji`. Semuanya di `KOLOM_MANUAL`, ikut kotor di `hitungAngka` dan di rules (rumus insentif dan pengurang <= jumlah diperiksa rules). Slip tidak mencetak baris yang 0 (kecuali Gaji Pokok, TOTAL, transfer).
+
 ### Uang sisa cuti, gaji Desember 2026 (Firda, 21 Des 2026)
 
 Khusus payroll `BULAN_UANG_SISA_CUTI` (2026-12): sisa cuti **tahunan** yang belum terpakai diuangkan. Nilai per hari `gajiPokok / PEMBAGI_UANG_SISA_CUTI` (26; semula 28, dikoreksi Bang Syam 21 Des), **tanpa tunjangan**; jatah 0 (belum genap setahun) = 0. Cuti tahunan yang masih DIAJUKAN dianggap terpakai. Dihitung `hariSisaCutiSemua()` di `lib/data-payroll-bulanan.ts` (kartu `leaveBalances`; tanpa kartu = `kartuSaldoBaru` dikurangi cuti disetujui yang belum memotong), masuk sebagai baris tunjangan `ID_BARIS_SISA_CUTI` (`barisUangSisaCuti()` di `lib/payroll-bulanan.ts`), jadi ikut kotor, slip, dan rules tanpa perubahan. Koreksi: ubah kartu saldo lalu Hitung ulang, atau lewat tambahan/potongan lain.
