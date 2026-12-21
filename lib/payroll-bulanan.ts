@@ -1,5 +1,5 @@
 import { tanggalPembagiUpah } from "@/lib/periode-gaji";
-import { BULAN_MULAI_TANPA_PULANG_ALPA, HARI_PEMBAGI_TARIF_LEMBUR_STAF, JAM_PEMBAGI_TARIF_LEMBUR_STAF } from "@/lib/constants";
+import { BULAN_MULAI_TANPA_PULANG_ALPA, BULAN_UANG_SISA_CUTI, HARI_PEMBAGI_TARIF_LEMBUR_STAF, JAM_PEMBAGI_TARIF_LEMBUR_STAF, PEMBAGI_UANG_SISA_CUTI } from "@/lib/constants";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import { hariLibur } from "@/lib/lembur";
 import type { BarisTunjangan, Employee, EmployeeLoan, GajiBulanan, HariLibur, ItemPayrollBulanan, CaraTunjangan, JenisTunjangan, PembagianBayar, StatusPayroll, TipeHitungGaji } from "@/types";
@@ -342,6 +342,29 @@ export function pengaliGajiPokok(opsi: {
 /** Id baris tambahan gaji pokok dari pengali (bukan jenis tunjangan sungguhan). */
 export const ID_BARIS_PENGALI = "__pengali";
 
+/** Id baris uang sisa cuti (gaji Desember 2026), juga bukan jenis tunjangan sungguhan. */
+export const ID_BARIS_SISA_CUTI = "__sisaCuti";
+
+/** Nilai satu hari sisa cuti yang diuangkan: gaji pokok / 28, tanpa tunjangan (Firda). */
+export function tarifUangSisaCuti(gajiPokok: number): number {
+  return gajiPokok > 0 ? Math.round(gajiPokok / PEMBAGI_UANG_SISA_CUTI) : 0;
+}
+
+/** Baris "Uang Sisa Cuti" untuk payroll bulan BULAN_UANG_SISA_CUTI; null bila tidak ada. */
+export function barisUangSisaCuti(bulan: string, gajiPokok: number, hari: number): BarisTunjangan | null {
+  const n = Math.max(0, Math.floor(Number(hari) || 0));
+  const tarif = tarifUangSisaCuti(gajiPokok);
+  if (bulan !== BULAN_UANG_SISA_CUTI || n <= 0 || tarif <= 0) return null;
+  return {
+    jenisId: ID_BARIS_SISA_CUTI,
+    nama: `Uang Sisa Cuti ${bulan.slice(0, 4)}`,
+    satuan: "HARI",
+    tarif,
+    jumlahSatuan: n,
+    total: tarif * n,
+  };
+}
+
 /** Akhiran satuan di slip dan rincian: "/hari" atau "/bln". */
 export function satuanTunjangan(cara: CaraTunjangan): "hari" | "bln" {
   return cara === "HARI" || cara === "HARI_DINAS" || cara === "HARI_LEMBUR" || cara === "HARI_MINGGU" ? "hari" : "bln";
@@ -491,6 +514,8 @@ export function susunItemBulanan(opsi: {
    * sesudah tanggal keluar): gaji pokok proporsional (Firda, 10 Des 2026). Kosong = 0.
    */
   hariLuarMasaKerja?: number;
+  /** Hari sisa cuti tahunan yang diuangkan (hanya bulan BULAN_UANG_SISA_CUTI). Kosong = 0. */
+  hariSisaCuti?: number;
   /** Isian dari hitungan sebelumnya, supaya hitung ulang tidak menghapus koreksi. */
   lama?: IsianLama;
 }): ItemBaru {
@@ -560,6 +585,9 @@ export function susunItemBulanan(opsi: {
       total: Math.round(gajiPokok * lebih),
     });
   }
+
+  const sisaCuti = barisUangSisaCuti(opsi.bulan, gajiPokok, opsi.hariSisaCuti || 0);
+  if (sisaCuti) tunjangan.push(sisaCuti);
 
   const lemburOtomatis = lemburKePengali ? 0 : Math.round(lemburJam * tarifLembur);
   const potonganAlpaOtomatis = hasilPengali

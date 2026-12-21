@@ -1,4 +1,4 @@
-import { hariLuarMasaKerja, tarifLemburStaf, jumlahPerBagian, periksaPembagian, rincianBayar, pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
+import { barisUangSisaCuti, tarifUangSisaCuti, hariLuarMasaKerja, tarifLemburStaf, jumlahPerBagian, periksaPembagian, rincianBayar, pengaliGajiPokok, hariDinasLuar, caraTunjangan, hariTidakDibayar, sakitDipotong, faktorKehadiran, teksJumlahSatuan, tipeHitungGaji, gajiUntukBulan, hariKerjaBulan, hitungAngka, hitungTunjangan, periksaUangRajin, peringatanItem, susunItemBulanan, upahSehariStaf, usulanPotonganBon } from "@/lib/payroll-bulanan";
 import type { BarisRekap } from "@/lib/rekap-kantor";
 import type { EmployeeLoan, GajiBulanan } from "@/types";
 
@@ -330,6 +330,15 @@ cek("hari sesudah keluar", hariLuarMasaKerja(periodeUji, [], { tanggalKeluar: "2
 cek("tanpa tanggal = 0", hariLuarMasaKerja(periodeUji, [], {}), 0);
 const itKeluar = susunItemBulanan({ ...dasarOto, rekap: rekapBersih, gaji: gajiX, jenisTunjangan: jenisX, hariLuarMasaKerja: 10 });
 cek("10 hari di luar masa kerja = dipotong 10 hari, uang rajin tetap", [itKeluar.hariTidakDibayar, itKeluar.potonganAlpa, itKeluar.layakUangRajin], [10, 10 * 168_000, true]);
+
+console.log("\n== Uang sisa cuti (gaji Desember 2026) ==");
+cek("tarif = gaji pokok / 28", [tarifUangSisaCuti(4_200_000), tarifUangSisaCuti(0)], [150_000, 0]);
+cek("bulan lain tidak ada", barisUangSisaCuti("2026-11", 4_200_000, 5), null);
+cek("0 hari tidak ada", barisUangSisaCuti("2026-12", 4_200_000, 0), null);
+const itCuti = susunItemBulanan({ ...dasarOto, bulan: "2026-12", rekap: rekapBersih, gaji: gajiX, jenisTunjangan: [], hariSisaCuti: 5 });
+const brsCuti = (itCuti.tunjangan || []).find((t) => t.jenisId === "__sisaCuti");
+cek("Desember 5 hari = 750.000, masuk total tunjangan", [brsCuti?.total, brsCuti?.jumlahSatuan, itCuti.totalTunjangan], [750_000, 5, 750_000]);
+cek("ikut kotor", itCuti.kotor, itCuti.gajiPokok + 750_000 + (itCuti.lembur || 0) + (itCuti.bonus || 0) + (itCuti.uangKerajinan || 0) + (itCuti.tambahanLain || 0));
 
 console.log(`\n==== ${lolos} lolos, ${gagal} gagal ====`);
 process.exit(gagal ? 1 : 0);

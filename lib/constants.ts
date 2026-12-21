@@ -187,6 +187,15 @@ export const BULAN_MULAI_CUT_OFF_GAJI = "2026-11";
 export const BULAN_MULAI_TANPA_PULANG_ALPA = "2026-12";
 
 /**
+ * Sisa cuti tahunan yang belum terpakai diuangkan di gaji bulan ini saja
+ * (Firda lewat Bang Syam, 21 Des 2026). Nilai per hari = gaji pokok / 28,
+ * tanpa tunjangan. Begitu payroll bulan ini disetujui Owner, sisa cuti
+ * tahun itu dicatat "diuangkan" di kartu saldo sehingga sisanya nol.
+ */
+export const BULAN_UANG_SISA_CUTI = "2026-12";
+export const PEMBAGI_UANG_SISA_CUTI = 28;
+
+/**
  * Surat sakit boleh menyusul sampai sekian hari setelah tanggal masuk kembali
  * (hari sesudah sakit selesai): sakit 10-11, masuk 12, batas 15 (Firda, 10 Des 2026).
  */

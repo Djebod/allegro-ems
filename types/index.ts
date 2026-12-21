@@ -548,6 +548,13 @@ export interface SaldoCuti {
   /** Penyesuaian saldo awal saat sistem mulai dipakai. */
   penyesuaian: number;
   tahunanTerpakai: number;
+  /**
+   * Hari cuti tahunan yang sudah diuangkan (gaji Desember 2026). Mengurangi
+   * sisa seperti cuti terpakai. Diisi saat payroll bulan itu disetujui Owner.
+   */
+  diuangkan?: number;
+  /** Bulan gaji tempat sisa cuti diuangkan, "YYYY-MM". */
+  diuangkanBulan?: string;
 
   jatahSakit: number;
   sakitTerpakai: number;

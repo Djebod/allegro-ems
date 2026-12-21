@@ -353,7 +353,16 @@ export function tahunSaldo(tanggalMulai: string): number {
 
 export function sisaTahunan(saldo: SaldoCuti | null): number {
   if (!saldo) return 0;
-  return saldo.jatahTahunan + saldo.penyesuaian - saldo.tahunanTerpakai;
+  return saldo.jatahTahunan + saldo.penyesuaian - saldo.tahunanTerpakai - (saldo.diuangkan || 0);
+}
+
+/**
+ * Sisa cuti yang akan diuangkan: sisa kartu dikurangi cuti tahunan yang
+ * masih menunggu persetujuan (dianggap sudah terpakai), tidak pernah minus.
+ */
+export function hariSisaCutiDiuangkan(saldo: SaldoCuti | null, hariMenunggu: number): number {
+  if (!saldo) return 0;
+  return Math.max(0, sisaTahunan(saldo) - Math.max(0, hariMenunggu || 0));
 }
 
 export function sisaSakit(saldo: SaldoCuti | null): number {
@@ -427,7 +436,15 @@ export function periksaPengajuan(opsi: {
 
   if (aturan.potongSaldo) {
     const sisa = sisaTahunan(opsi.saldo);
-    if (opsi.jumlahHari > sisa) {
+    const diuangkan = opsi.saldo?.diuangkan || 0;
+    // Sisa cuti yang sudah diuangkan di gaji Desember (21 Des 2026): pengajuan
+    // tetap bisa masuk, tetapi otomatis ditolak kecuali Ko Freddy memberi
+    // keringanan. Kalau disetujui, upahnya dipotong manual di Januari sebagai kasbon.
+    if (opsi.jumlahHari > sisa && diuangkan > 0 && opsi.jumlahHari <= sisa + diuangkan) {
+      peringatan.push(
+        `Sisa cuti tahunan ${opsi.saldo?.tahun ?? ""} sudah diuangkan di gaji ${opsi.saldo?.diuangkanBulan || "Desember"}. Pengajuan ini hanya bisa disetujui Ko Freddy (keringanan); kalau disetujui, upahnya dipotong di gaji berikutnya sebagai kasbon.`
+      );
+    } else if (opsi.jumlahHari > sisa) {
       return {
         boleh: false,
         alasan: `Sisa cuti tahunan tinggal ${sisa} hari, sedangkan yang diajukan ${opsi.jumlahHari} hari.`,

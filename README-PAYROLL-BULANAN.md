@@ -73,6 +73,20 @@ dijaga Security Rules, bukan cuma tombol.
 - Pembagi potongan alpa → sama.
 - Slip gaji PDF per orang.
 
+## Uang sisa cuti - khusus gaji Desember 2026 (21 Des 2026)
+
+Permintaan Firda: sisa cuti tahunan 2026 yang belum terpakai dibayar di gaji
+Desember. Muncul otomatis sebagai baris **Uang Sisa Cuti 2026** (N hari x
+gaji pokok / 28, tanpa tunjangan) di rincian dan slip. Cuti yang masih
+menunggu persetujuan dianggap terpakai. Mau mengoreksi jumlah hari: betulkan
+kartu saldo cuti lalu **Hitung ulang**.
+
+Begitu Ko Freddy **Setujui** payroll Desember, sisa cuti 2026 tiap orang
+dicatat "diuangkan" di kartu saldonya sehingga sisanya nol. Pengajuan cuti
+tahunan sesudahnya (mis. 29-31 Des) ditolak kecuali Ko Freddy memberi
+keringanan; kalau disetujui, upahnya dipotong manual di Januari sebagai
+kasbon.
+
 ## Tunjangan - diatur di aplikasi, bukan di kode (28 Sep 2026)
 
 **Tab Tunjangan** berisi daftar jenis tunjangan: nama, cara menghitung

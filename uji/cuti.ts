@@ -1,4 +1,4 @@
-import { JATAH_TAHUNAN, adaSuratSakit, kartuSaldoBaru, periksaPengajuan, sisaTahunan, tahunSaldo, batasSuratSakit, bolehBatalDireksi, bolehSusulSurat, jatahTahunanUntuk, tahapCuti } from "@/lib/cuti";
+import { JATAH_TAHUNAN, hariSisaCutiDiuangkan, adaSuratSakit, kartuSaldoBaru, periksaPengajuan, sisaTahunan, tahunSaldo, batasSuratSakit, bolehBatalDireksi, bolehSusulSurat, jatahTahunanUntuk, tahapCuti } from "@/lib/cuti";
 import { cutiDalamRentang, cutiPadaTanggal, mingguBulan, tampilDiKalender } from "@/lib/kalender-cuti";
 
 let lolos = 0, gagal = 0;
@@ -90,6 +90,21 @@ cek(
 cek(
   "lintas tahun ditolak",
   periksaPengajuan({ ...dasar, jumlahHari: 3, tanggalMulai: "2026-12-30", tanggalSelesai: "2027-01-02", saldo: kartu2027 }).boleh,
+  false
+);
+
+console.log("\n== Sisa cuti diuangkan (gaji Desember 2026) ==");
+const kartu26 = { id: "", ...kartuSaldoBaru({ id: "K1", name: "Ani", joinDate: "2019-03-01" }, 2026), tahunanTerpakai: 4 };
+cek("sisa 8, menunggu 2 = diuangkan 6", hariSisaCutiDiuangkan(kartu26, 2), 6);
+cek("tidak pernah minus", hariSisaCutiDiuangkan({ ...kartu26, tahunanTerpakai: 12 }, 3), 0);
+cek("tanpa kartu = 0", hariSisaCutiDiuangkan(null, 0), 0);
+const sesudahUang = { ...kartu26, diuangkan: 8, diuangkanBulan: "2026-12" };
+cek("sesudah diuangkan sisa 0", sisaTahunan(sesudahUang), 0);
+const ajuDes = periksaPengajuan({ ...dasar, tanggalMulai: "2026-12-30", tanggalSelesai: "2026-12-30", saldo: sesudahUang });
+cek("cuti 30 Des sesudah diuangkan: masuk dengan peringatan Ko Freddy", [ajuDes.boleh, ajuDes.peringatan.some((x) => x.includes("Ko Freddy"))], [true, true]);
+cek(
+  "melebihi yang diuangkan tetap ditolak",
+  periksaPengajuan({ ...dasar, jumlahHari: 9, tanggalMulai: "2026-12-21", tanggalSelesai: "2026-12-31", saldo: sesudahUang }).boleh,
   false
 );
 

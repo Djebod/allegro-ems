@@ -114,8 +114,10 @@ function Isi() {
     // Saldo baru dipotong saat disetujui, jadi pengajuan yang masih menunggu
     // belum termasuk di "diambil".
     const sesudah = p.status === "DIAJUKAN" ? sisa - (p.jumlahHari || 0) : null;
+    const diuangkan = sakit ? 0 : s.diuangkan || 0;
     return {
-      teks: `${sakit ? "sakit " : ""}diambil ${diambil} · sisa ${sisa} hari`,
+      teks: `${sakit ? "sakit " : ""}diambil ${diambil}${diuangkan ? ` · diuangkan ${diuangkan}` : ""} · sisa ${sisa} hari`,
+      diuangkan,
       sesudah,
       kurang: sesudah !== null && sesudah < 0,
       sakit,
@@ -343,6 +345,11 @@ function Isi() {
                             {info.sesudah !== undefined && info.sesudah !== null && (
                               <span className={`block text-[10px] ${info.kurang ? "font-semibold text-red-700" : "text-muted"}`}>
                                 sisa {info.sesudah} hari bila disetujui
+                              </span>
+                            )}
+                            {info.kurang && !!info.diuangkan && (
+                              <span className="block text-[10px] font-semibold text-red-700">
+                                sisa cuti sudah diuangkan: hanya Ko Freddy (keringanan)
                               </span>
                             )}
                           </>
@@ -610,6 +617,18 @@ function Isi() {
                     </p>
                   </div>
                 </div>
+              );
+            })()}
+
+            {(() => {
+              const info = infoSaldo(putus);
+              if (!info?.kurang || !info.diuangkan) return null;
+              return (
+                <p className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-800">
+                  Sisa cuti tahunan {tahun} orang ini ({info.diuangkan} hari) sudah diuangkan di gaji Desember.
+                  Aturannya pengajuan ini <b>ditolak</b>, kecuali Ko Freddy memberi keringanan. Kalau Ko Freddy
+                  menyetujui, upah hari cutinya dipotong manual di gaji Januari sebagai kasbon.
+                </p>
               );
             })()}
 

@@ -35,8 +35,13 @@ import {
 } from "@/lib/payroll-bulanan";
 import { hariLemburMalam, totalJamLemburDisetujui } from "@/lib/lembur";
 import { keSlip } from "@/lib/slip-gaji";
+import { BULAN_UANG_SISA_CUTI } from "@/lib/constants";
+import { JENIS_CUTI, hariSisaCutiDiuangkan, kartuSaldoBaru, sisaTahunan, tahunSaldo } from "@/lib/cuti";
+import { idSaldo } from "@/lib/data-cuti";
+import { ID_BARIS_SISA_CUTI } from "@/lib/payroll-bulanan";
 import { susunLampiranSlip } from "@/lib/slip-harian";
 import type {
+  Employee,
   EmployeeLoan,
   GajiBulanan,
   JenisTunjangan,
@@ -286,6 +291,8 @@ async function susunSemua(bulan: string, lama: Map<string, IsianLama> = new Map(
     .filter((e) => e.tidakWajibAbsen && e.status === "ACTIVE" && gajiUntukBulan(gaji, e.id, bulan))
     .map(barisTanpaAbsen);
 
+  const sisaCuti = bulan === BULAN_UANG_SISA_CUTI ? await hariSisaCutiSemua(bulan, bahan.karyawan) : new Map<string, number>();
+
   const tanggalPeriode = tanggalPeriodeGaji(bulan);
   // Pembagi upah sehari: hari kerja sebulan penuh, sama untuk semua orang.
   const hariKerjaSebulan = hariKerjaBulan(bulan, bahan.libur);
@@ -315,10 +322,85 @@ async function susunSemua(bulan: string, lama: Map<string, IsianLama> = new Map(
         ? hariLuarMasaKerja(tanggalPeriode, bahan.libur, karyawan)
         : 0,
       sakitSebelumnya: sakitSebelumnya.get(r.employeeId) || 0,
+      hariSisaCuti: sisaCuti.get(r.employeeId) || 0,
       lama: lama.get(r.employeeId),
     });
   });
   return items;
+}
+
+/**
+ * Sisa cuti tahunan per karyawan yang diuangkan di gaji Desember 2026
+ * (Firda, 21 Des 2026). Cuti tahunan yang masih menunggu persetujuan
+ * dianggap sudah terpakai. Karyawan tanpa kartu saldo dihitung dari tanggal
+ * masuk dikurangi cuti tahunan disetujui yang belum memotong kartu.
+ */
+async function hariSisaCutiSemua(bulan: string, karyawan: Employee[]): Promise<Map<string, number>> {
+  const tahun = Number(bulan.slice(0, 4));
+  const db = dbClient();
+  const [saldoSnap, cutiSnap] = await Promise.all([
+    getDocs(query(collection(db, "leaveBalances"), where("tahun", "==", tahun))),
+    getDocs(
+      query(
+        collection(db, "leaveRequests"),
+        where("tanggalMulai", ">=", `${tahun}-01-01`),
+        where("tanggalMulai", "<=", `${tahun}-12-31`)
+      )
+    ),
+  ]);
+  const kartu = new Map(saldoSnap.docs.map((d) => {
+    const x = d.data() as SaldoCuti;
+    return [x.employeeId, { ...x, id: d.id }];
+  }));
+  const menunggu = new Map<string, number>();
+  const belumDipotong = new Map<string, number>();
+  cutiSnap.docs.forEach((d) => {
+    const p = d.data() as { employeeId: string; jenis: string; status: string; jumlahHari?: number; saldoDipotong?: boolean; tanggalMulai: string };
+    if (!JENIS_CUTI[p.jenis]?.potongSaldo || tahunSaldo(p.tanggalMulai) !== tahun) return;
+    const n = Number(p.jumlahHari) || 0;
+    if (p.status === "DIAJUKAN") menunggu.set(p.employeeId, (menunggu.get(p.employeeId) || 0) + n);
+    else if (p.status === "DISETUJUI" && !p.saldoDipotong) belumDipotong.set(p.employeeId, (belumDipotong.get(p.employeeId) || 0) + n);
+  });
+  const hasil = new Map<string, number>();
+  karyawan.forEach((k) => {
+    const s: SaldoCuti = kartu.get(k.id) || {
+      id: "",
+      ...kartuSaldoBaru(k, tahun),
+      tahunanTerpakai: belumDipotong.get(k.id) || 0,
+    };
+    // Kartu yang sudah pernah diuangkan (hitung ulang sesudah disetujui tidak
+    // mungkin, tetapi berjaga-jaga) dihitung dari sisa sebelum diuangkan.
+    const sebelum = { ...s, diuangkan: s.diuangkanBulan === bulan ? 0 : s.diuangkan };
+    hasil.set(k.id, hariSisaCutiDiuangkan(sebelum, menunggu.get(k.id) || 0));
+  });
+  return hasil;
+}
+
+/**
+ * Mencatat sisa cuti yang diuangkan ke kartu saldo (dalam batch persetujuan
+ * payroll), supaya sisanya nol dan pengajuan cuti tahun itu berikutnya
+ * otomatis tertahan kecuali Ko Freddy memberi keringanan.
+ */
+async function catatSisaCutiDiuangkan(bulan: string, items: ItemPayrollBulanan[], batch: ReturnType<typeof writeBatch>) {
+  const tahun = Number(bulan.slice(0, 4));
+  const db = dbClient();
+  for (const item of items) {
+    const baris = (item.tunjangan || []).find((t) => t.jenisId === ID_BARIS_SISA_CUTI);
+    if (!baris || baris.jumlahSatuan <= 0) continue;
+    const ref = doc(db, "leaveBalances", idSaldo(item.employeeId, tahun));
+    const snap = await getDoc(ref);
+    const ubahan = { diuangkan: baris.jumlahSatuan, diuangkanBulan: bulan, updatedAt: serverTimestamp() };
+    if (snap.exists()) {
+      batch.update(ref, ubahan);
+    } else {
+      const emp = await getDoc(doc(db, "employees", item.employeeId));
+      batch.set(ref, {
+        ...kartuSaldoBaru({ id: item.employeeId, name: item.employeeName, joinDate: emp.exists() ? (emp.data() as Employee).joinDate : undefined }, tahun),
+        catatan: `Dibuat otomatis saat sisa cuti diuangkan di payroll ${bulan}`,
+        ...ubahan,
+      });
+    }
+  }
 }
 
 function idItem(bulan: string, employeeId: string) {
@@ -467,6 +549,14 @@ export async function majukanStatusBulanan(p: PayrollBulanan, oleh: string) {
   }
 
   const batch = writeBatch(db);
+  if (baru === "APPROVED" && p.bulan === BULAN_UANG_SISA_CUTI) {
+    const snap = await getDocs(query(collection(db, "payrollBulananItems"), where("payrollId", "==", p.bulan)));
+    await catatSisaCutiDiuangkan(
+      p.bulan,
+      snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ItemPayrollBulanan, "id">) })),
+      batch
+    );
+  }
   batch.update(doc(db, "payrollBulanan", p.bulan), {
     status: baru,
     bonDiproses: p.bonDiproses || baru === "APPROVED",
@@ -538,7 +628,7 @@ export async function susunSlip(bulan: string, oleh: string, kode?: string) {
       const lampiran = baris ? susunLampiranSlip({ hasil: rekap, baris, absen: bahan.absen, cuti: bahan.cuti }) : undefined;
 
       const sc = saldo.get(i.employeeId);
-      const sisaCuti = sc ? sc.jatahTahunan + sc.penyesuaian - sc.tahunanTerpakai : null;
+      const sisaCuti = sc ? sisaTahunan(sc) : null;
       const sisaSakit = sc ? sc.jatahSakit - sc.sakitTerpakai : null;
 
       // Kasbon: pinjaman sebagai debet, cicilan sebagai kredit - sampai akhir bulan ini.
