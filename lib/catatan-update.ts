@@ -28,6 +28,22 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
     tanggal: "2026-12-21",
+    judul: "Slip gaji lebih ringkas, insentif proyek & bonus manual",
+    poin: [
+      { teks: "Slip gaji kini hanya menampilkan baris yang ada angkanya. Tunjangan, lembur, atau potongan yang bernilai 0 tidak dicetak lagi." },
+      { teks: "Slip bisa memuat Insentif Proyek, Bonus Admin, dan Bonus Pengerjaan Gajian bila Anda mendapatkannya bulan itu." },
+      {
+        teks: "Payroll bulanan → tombol Isi per orang → bagian \"Insentif & bonus\": isi Proyek yang ditangani, Pengurang asisten, dan Tarif per proyek (bawaan Rp100.000). Insentif = (proyek - pengurang) x tarif, misalnya (18 - 5) x 100.000 = Rp1.300.000.",
+        peran: GAJI_STAF,
+      },
+      {
+        teks: "Bonus admin dan bonus pengerjaan gajian diisi nominalnya per bulan di tempat yang sama. Ketiganya ikut total gaji, tabel, ekspor Excel/PDF, dan slip. Nonaktifkan jenis tunjangan \"Bonus Admin\" dan \"Bonus Pengerjaan Gajian\" di tab Tunjangan supaya tidak dobel.",
+        peran: GAJI_STAF,
+      },
+    ],
+  },
+  {
+    tanggal: "2026-12-21",
     judul: "Sisa cuti 2026 diuangkan di gaji Desember",
     poin: [
       { teks: "Sisa cuti tahunan 2026 yang belum terpakai dibayarkan di gaji Desember dan tampil di slip sebagai \"Uang Sisa Cuti 2026\"." },
