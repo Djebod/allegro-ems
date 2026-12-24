@@ -38,6 +38,10 @@ export const CATATAN_UPDATE: CatatanUpdate[] = [
         teks: "Isinya mengikuti saringan yang sedang aktif (divisi / pencarian) dan boleh disunting dulu sebelum disalin. Pengajuan yang ditolak tidak ditulis; yang belum diputuskan ditandai (menunggu persetujuan).",
         peran: KEPEGAWAIAN,
       },
+      {
+        teks: "Periodenya mengikuti bulan gaji (tanggal 27 bulan sebelumnya s.d. 26), sama dengan rekap dan payroll. Tag @nama perlu ditambahkan sendiri di WhatsApp. WFH belum tercantum karena belum ada jenis pengajuan WFH di aplikasi.",
+        peran: KEPEGAWAIAN,
+      },
     ],
   },
   {
