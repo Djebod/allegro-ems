@@ -27,6 +27,20 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-24",
+    judul: "Rekap bulanan: teks rangkuman untuk grup WhatsApp",
+    poin: [
+      {
+        teks: "Kehadiran → Rekap bulanan → tombol Teks WA: menyusun rangkuman per karyawan (izin, sakit dengan/tanpa surat dokter, izin terlambat, lembur, cuti, tidak ada absen masuk, tidak ada absen pulang) lengkap dengan tanggalnya. Tinggal Salin teks atau Buka WhatsApp, lalu tempel di grup.",
+        peran: KEPEGAWAIAN,
+      },
+      {
+        teks: "Isinya mengikuti saringan yang sedang aktif (divisi / pencarian) dan boleh disunting dulu sebelum disalin. Pengajuan yang ditolak tidak ditulis; yang belum diputuskan ditandai (menunggu persetujuan).",
+        peran: KEPEGAWAIAN,
+      },
+    ],
+  },
+  {
     tanggal: "2026-12-21",
     judul: "Slip gaji lebih ringkas, insentif proyek & bonus manual",
     poin: [

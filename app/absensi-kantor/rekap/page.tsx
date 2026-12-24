@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Guard from "@/components/Guard";
 import Shell from "@/components/Shell";
+import Modal from "@/components/Modal";
 import { Pesan } from "@/components/Field";
 import { useAuth } from "@/lib/auth";
 import { tanggalHariIni } from "@/lib/absensi";
@@ -11,6 +12,7 @@ import { buatDrafSPOtomatis, cekDrafSPOtomatis } from "@/lib/data-sp";
 import { eksporRekapExcel, eksporRekapPdf } from "@/lib/ekspor-rekap";
 import { eksporKartuAbsenExcel, namaBerkasKartu } from "@/lib/ekspor-kartu-absen";
 import { susunKartuAbsen } from "@/lib/kartu-absen";
+import { susunTeksWaRekap } from "@/lib/teks-wa-rekap";
 import { bulanGajiUntuk, periodeGaji, teksPeriodeGaji } from "@/lib/periode-gaji";
 import { BATAS_SKOR_SP } from "@/lib/denda-telat";
 import { ARTI_KODE, hitungRekap, namaBulan, type BarisRekap, type HasilRekap, type KodeHari } from "@/lib/rekap-kantor";
@@ -67,6 +69,9 @@ function Isi() {
   const [urutan, setUrutan] = useState<Urutan>("nama");
   const [naik, setNaik] = useState(true);
   const [buka, setBuka] = useState<string | null>(null);
+  /** Teks rangkuman untuk grup WhatsApp (Kak Firda, 24 Des 2026). */
+  const [teksWa, setTeksWa] = useState<{ teks: string; jumlahOrang: number; jumlahKejadian: number } | null>(null);
+  const [tersalin, setTersalin] = useState(false);
 
   /** Draf SP otomatis bulan ini: kode karyawan yang drafnya sudah ada di warningLetters. */
   const [drafAda, setDrafAda] = useState<Set<string>>(new Set());
@@ -230,6 +235,32 @@ function Isi() {
     }
   }
 
+  function bukaTeksWa() {
+    if (!hasil || !bahan) return;
+    setTersalin(false);
+    setTeksWa(
+      susunTeksWaRekap({
+        hasil,
+        baris,
+        cuti: bahan.cuti,
+        lembur: bahan.masukLibur,
+        judul: keteranganSaringan ? `(${keteranganSaringan})` : undefined,
+      })
+    );
+  }
+
+  async function salinTeksWa() {
+    if (!teksWa) return;
+    try {
+      await navigator.clipboard.writeText(teksWa.teks);
+      setTersalin(true);
+    } catch {
+      // Peramban lama / izin ditolak: pilih isi kotak supaya bisa disalin manual.
+      const el = document.getElementById("teks-wa-rekap") as HTMLTextAreaElement | null;
+      el?.select();
+    }
+  }
+
   function aturUrutan(u: Urutan) {
     if (urutan === u) setNaik(!naik);
     else {
@@ -335,6 +366,14 @@ function Isi() {
             >
               {mengekspor === "kartu" ? "Menyusun…" : "Excel per karyawan"}
             </button>
+            <button
+              className="btn-ringan"
+              onClick={bukaTeksWa}
+              disabled={!hasil || !bahan || !baris.length}
+              title="Rangkuman izin, sakit, cuti, lembur, dan absen terlewat per karyawan, siap ditempel di grup WhatsApp"
+            >
+              Teks WA
+            </button>
             <button className="btn-utama" onClick={() => ekspor("pdf")} disabled={!hasil || !baris.length || !!mengekspor}>
               {mengekspor === "pdf" ? "Menyusun…" : "Ekspor PDF"}
             </button>
@@ -347,6 +386,39 @@ function Isi() {
           <Pesan jenis="gagal" isi={salah} />
         </div>
       )}
+
+      <Modal judul="Teks rekap untuk WhatsApp" terbuka={!!teksWa} onTutup={() => setTeksWa(null)}>
+        {teksWa && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted">
+              {teksWa.jumlahOrang} karyawan · {teksWa.jumlahKejadian} catatan. Mengikuti saringan yang sedang aktif.
+              Boleh disunting dulu sebelum disalin.
+            </p>
+            <textarea
+              id="teks-wa-rekap"
+              className="input-dasar h-80 w-full font-mono text-xs"
+              value={teksWa.teks}
+              onChange={(e) => setTeksWa({ ...teksWa, teks: e.target.value })}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-utama" onClick={salinTeksWa}>
+                {tersalin ? "Tersalin ✓" : "Salin teks"}
+              </button>
+              <a
+                className="btn-ringan"
+                href={`https://wa.me/?text=${encodeURIComponent(teksWa.teks)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Buka WhatsApp
+              </a>
+            </div>
+            <p className="text-[11px] text-muted">
+              Tag nama (@) tidak bisa dibuat otomatis; tambahkan sendiri di WhatsApp bila perlu.
+            </p>
+          </div>
+        )}
+      </Modal>
       {pesanDraf && (
         <div className="mt-4">
           <Pesan jenis={pesanDraf.jenis} isi={pesanDraf.isi} />

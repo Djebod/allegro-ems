@@ -101,3 +101,15 @@ Ekspor PDF ditekan.
 Satu kali membuka rekap membaca semua absen kantor sebulan (±22 orang × 26
 hari ≈ 570 dokumen) ditambah karyawan, cuti, dan hari libur. Dibaca sekali per
 pilihan bulan, bukan dipantau terus. Tidak butuh index baru.
+
+## Teks WA (sejak 24 Des 2026, permintaan Kak Firda)
+
+Tombol **Teks WA** menyusun rangkuman per karyawan untuk ditempel di grup
+WhatsApp STAFF ALLEGRO: izin, sakit (dengan/tanpa surat dokter), izin
+terlambat, lembur, cuti, tidak ada absen masuk (alpa), dan tidak ada absen
+pulang, urut per tanggal. Mengikuti saringan aktif; teksnya bisa disunting
+sebelum disalin. Pengajuan ditolak/dibatalkan tidak ditulis, yang masih
+diajukan diberi tanda "(menunggu persetujuan)". Penyusunnya
+`lib/teks-wa-rekap.ts`, diuji di `uji/teks-wa.ts`.
+
+Belum ada jenis pengajuan **WFH** di aplikasi, jadi belum ikut tercantum.
