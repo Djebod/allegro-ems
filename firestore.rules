@@ -16,6 +16,7 @@ rules_version = '2';
 //   v27 11 Des 2026 12.40  pengaturan fitur tab Allegro Project: pengaturanFitur/proyek (matiPeran 'izin|PERAN', matiOrang 'uid|izin') — hak yang DIMATIKAN dari peta IZIN bawaan Allegro Project (hanya mengurangi, disembunyikan di layar); dibaca warga proyek, diubah Admin/Finance EMS dengan logPengaturanFitur
 //   v26 11 Des 2026 11.12  pengaturan fitur karyawan (Bang Syam): pengaturanFitur/karyawan menentukan kolom data yang boleh DIAJUKAN karyawan (bawaan = daftar lama) + kolom tambahan (employees.tambahan); diubah Admin/Finance, wajib logPengaturanFitur (tambah-saja); ajuan data & penerapannya membaca pengaturan itu
 //   v25 11 Des 2026 11.06  [ADMIN PROYEK] apPengaturan/hariLibur: daftar tanggal merah untuk hitungan hari pemesanan PB; ditulis kasir() (Head Admin / Finance), maks 300 tanggal, diubahOleh = penulis
+//   v25 26 Des 2026 08.30  jenis izin WFH (kerja dari rumah) ikut alur Finance (jenisAlurFinance), sama seperti izin lain
 //   v24 10 Des 2026 17.49  Owner boleh "Setujui langsung" cuti/izin orang lain di tahap mana pun (lewatiTahapOwner == true, diketahuiOleh & diperiksaOleh wajib terisi namanya) — cuti Firda (atasan Ko Freddy, Finance tak bisa memeriksa miliknya sendiri) tidak macet lagi
 //   v23 10 Des 2026 17.05  izin & sakit selesai di Finance (jenisAlurFinance): diketahui atasan -> DISETUJUI Finance/HR/Admin/Owner (final, tanpa periksa & Ko Freddy); izin/sakit milik Finance sendiri boleh langsung disetujui sendiri (setujuSendiri); Owner boleh MENCABUT izin/sakit yang sudah disetujui kapan saja (DIBATALKAN + dicabut)
 //   v22 10 Des 2026 16.35  bypass Owner/direksi: cuti milik Owner sendiri (mis. Ko Freddy) boleh langsung DISETUJUI tanpa diketahui atasan / diperiksa Finance, wajib bertanda bypassOwner, diputuskanPada = jam server (leaveRequests)
@@ -1681,7 +1682,7 @@ service cloud.firestore {
     function jenisAlurFinance(j) {
       return j in ['SAKIT', 'DATANG_TERLAMBAT', 'PULANG_AWAL', 'MENINGGALKAN_KANTOR',
                    'DINAS_LUAR', 'LANGSUNG_KE_LAPANGAN', 'MEETING', 'LUPA_ABSEN',
-                   'TIDAK_MASUK_KERJA'];
+                   'TIDAK_MASUK_KERJA', 'WFH'];
     }
 
     match /leaveRequests/{pengajuanId} {

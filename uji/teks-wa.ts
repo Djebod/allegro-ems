@@ -34,7 +34,7 @@ for (let d = new Date(2026, 10, 27); d <= new Date(2026, 11, 26); d.setDate(d.ge
   const t = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   if (d.getDay() !== 0) tanggal.push(t);
 }
-const kosongAndri = new Set(["2026-12-10", "2026-12-11"]); // 10 sakit tanpa surat, 11 alpa
+const kosongAndri = new Set(["2026-12-10", "2026-12-11", "2026-12-12"]); // 10 sakit tanpa surat, 11 alpa, 12 WFH
 const absenSemua: AbsenKantor[] = [];
 tanggal.forEach((t) => {
   absenSemua.push(absen("AGUS", t, t !== "2026-12-18"));
@@ -48,6 +48,7 @@ const daftarCuti = [
   cuti("ATIKA", "TAHUNAN", "2026-12-15", "2026-12-16"),
   cuti("ATIKA", "SAKIT", "2026-12-05", "2026-12-05", { lampiranUrl: "x", status: "DITOLAK" }),
   cuti("BUDI", "TIDAK_MASUK_KERJA", "2026-12-20", "2026-12-20", { status: "DIAJUKAN", alasan: "Urusan keluarga" }),
+  cuti("ANDRI", "WFH", "2026-12-12", "2026-12-12", { alasan: "Menyusun laporan pajak" }),
 ];
 const daftarLembur = [lembur("AGUS", "2026-12-06", "19:00"), lembur("ATIKA", "2026-12-07", "20:00", "DITOLAK")];
 
@@ -62,6 +63,9 @@ cek("lembur disetujui", r.teks.includes("• 6 Des – Lembur sampai pukul 19:00
 cek("tidak absen pulang", r.teks.includes("• 18 Des – Tidak ada absen pulang"));
 cek("sakit tanpa surat", r.teks.includes("• 10 Des – Sakit tanpa surat dokter"));
 cek("alpa = tidak absen masuk", r.teks.includes("• 11 Des – Tidak ada absen masuk"));
+cek("WFH + alasan", r.teks.includes("• 12 Des – WFH, menyusun laporan pajak"));
+cek("WFH tidak dianggap alpa", !r.teks.includes("12 Des – Tidak ada absen masuk"));
+cek("WFH dihitung bekerja (kode D)", hasil.baris.find((b) => b.employeeId === "ANDRI")!.harian["2026-12-12"] === "D");
 cek("cuti rentang", r.teks.includes("• 15–16 Des – Cuti"));
 cek("ditolak tidak ditulis", !r.teks.includes("Sakit dengan surat") && !r.teks.includes("20:00"));
 cek("masih diajukan ditandai", r.teks.includes("Izin tidak masuk, urusan keluarga (menunggu persetujuan)"));

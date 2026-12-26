@@ -41,7 +41,7 @@ export type KodeHari =
   | "C" // cuti
   | "S" // sakit
   | "I" // izin tidak masuk / tanpa gaji
-  | "D" // dinas luar, meeting, langsung ke lapangan, lupa absen
+  | "D" // dinas luar, meeting, langsung ke lapangan, lupa absen, WFH
   | "M" // pengajuan menunggu keputusan
   | "A" // alpa
   | "L" // libur
@@ -54,14 +54,14 @@ export const ARTI_KODE: Record<Exclude<KodeHari, "">, string> = {
   C: "Cuti",
   S: "Sakit",
   I: "Izin tidak masuk",
-  D: "Dinas / izin kerja",
+  D: "Dinas / izin kerja / WFH",
   M: "Pengajuan menunggu",
   A: "Alpa",
   L: "Libur",
 };
 
 /** Jenis izin yang berarti orangnya tetap bekerja, hanya tidak di kantor. */
-const IZIN_BEKERJA = new Set(["DINAS_LUAR", "LANGSUNG_KE_LAPANGAN", "MEETING", "LUPA_ABSEN"]);
+const IZIN_BEKERJA = new Set(["DINAS_LUAR", "LANGSUNG_KE_LAPANGAN", "MEETING", "LUPA_ABSEN", "WFH"]);
 /** Jenis yang berarti tidak masuk tetapi bukan cuti dan bukan sakit. */
 const IZIN_TIDAK_MASUK = new Set(["TIDAK_MASUK_KERJA", "TANPA_GAJI"]);
 

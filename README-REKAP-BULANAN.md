@@ -112,4 +112,6 @@ sebelum disalin. Pengajuan ditolak/dibatalkan tidak ditulis, yang masih
 diajukan diberi tanda "(menunggu persetujuan)". Penyusunnya
 `lib/teks-wa-rekap.ts`, diuji di `uji/teks-wa.ts`.
 
-Belum ada jenis pengajuan **WFH** di aplikasi, jadi belum ikut tercantum.
+Sejak 26 Des 2026 ada jenis izin **WFH** (kerja dari rumah). Hari WFH yang
+disetujui berkode D (dihitung bekerja, gaji & tunjangan harian penuh, sama
+seperti di kantor) dan ikut tertulis di Teks WA.

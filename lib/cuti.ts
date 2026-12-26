@@ -166,6 +166,16 @@ export const JENIS_CUTI: Record<string, AturanJenis> = {
     batasPerKejadian: 0,
     wajibLampiran: false,
   },
+  WFH: {
+    label: "WFH (kerja dari rumah)",
+    kategori: "IZIN",
+    potongSaldo: false,
+    batasPerKejadian: 0,
+    wajibLampiran: false,
+    // Bang Syam & Firda, 26 Des 2026: dihitung bekerja seperti di kantor,
+    // termasuk tunjangan harian.
+    keterangan: "Dihitung bekerja seperti di kantor (gaji & tunjangan harian tidak dipotong). Tulis pekerjaan yang dikerjakan dari rumah.",
+  },
   LUPA_ABSEN: {
     label: "Lupa absen",
     kategori: "IZIN",
@@ -237,6 +247,8 @@ export function teksForm(jenis: string): TeksForm {
       return { ...dasar, satuHari: true, alasan: "Meeting dengan siapa & di mana" };
     case "LUPA_ABSEN":
       return { ...dasar, satuHari: true, alasan: "Kronologi", lampiran: "Foto sedang bekerja" };
+    case "WFH":
+      return { ...dasar, tglMulai: "Tanggal WFH", tglSelesai: "Sampai tanggal", alasan: "Pekerjaan yang dikerjakan dari rumah" };
     case "TIDAK_MASUK_KERJA":
       return { ...dasar, tglMulai: "Tanggal", tglSelesai: "Sampai tanggal" };
     case "SAKIT":

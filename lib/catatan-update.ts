@@ -27,6 +27,18 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-26",
+    judul: "Jenis izin baru: WFH (kerja dari rumah)",
+    poin: [
+      { teks: "Cuti & Izin → Ajukan → bagian Izin kini ada pilihan WFH (kerja dari rumah). Isi tanggal dan pekerjaan yang dikerjakan dari rumah. Alurnya sama dengan izin lain: diketahui atasan, lalu disetujui Finance." },
+      { teks: "Hari WFH yang disetujui dihitung bekerja seperti di kantor: gaji dan tunjangan harian tidak dipotong, dan tidak dianggap alpa walaupun tidak absen di kantor." },
+      {
+        teks: "Rekap bulanan menampilkan WFH dengan kode D, dan Teks WA kini ikut menuliskan WFH beserta keterangannya.",
+        peran: KEPEGAWAIAN,
+      },
+    ],
+  },
+  {
     tanggal: "2026-12-24",
     judul: "Rekap bulanan: teks rangkuman untuk grup WhatsApp",
     poin: [

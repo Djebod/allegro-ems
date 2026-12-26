@@ -14,7 +14,7 @@ import type { PengajuanCuti, PengajuanLembur } from "@/types";
  * Hanya menghitung, tanpa Firestore, supaya bisa diuji `npm run uji`.
  *
  * Yang masuk (urutan Kak Firda): izin, sakit (bersurat / tanpa surat),
- * izin terlambat, lembur, cuti, tidak absen masuk (alpa), tidak absen
+ * WFH, izin terlambat, lembur, cuti, tidak absen masuk (alpa), tidak absen
  * pulang. Pengajuan yang ditolak/dibatalkan tidak ditulis; yang masih
  * diajukan ditandai "(menunggu persetujuan)".
  */
@@ -73,6 +73,9 @@ function teksCuti(c: PengajuanCuti): string {
     case "TIDAK_MASUK_KERJA":
     case "TANPA_GAJI":
       isi = `${c.jenis === "TANPA_GAJI" ? "Izin tanpa gaji" : "Izin tidak masuk"}${alasan ? `, ${alasan}` : ""}`;
+      break;
+    case "WFH":
+      isi = `WFH${alasan ? `, ${alasan}` : ""}`;
       break;
     case "DINAS_LUAR":
     case "LANGSUNG_KE_LAPANGAN":
