@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 30 — ditulis 21 Des 2026 pukul 13.15 WIB
+//  VERSI RULES: 31 — ditulis 29 Des 2026 pukul 12.20 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v31 29 Des 2026 12.20  (Pak Reinaldo) [ADMIN PROYEK] apPengeluaranLama: input ulang biaya proyek berjalan yang sudah dibayar (Finance/Head Admin/Admin Proyek); satu item penanda RAB bernilai = nominal; sesudah dicatat hanya pemetaan pekerjaan RAB yang boleh berubah, atau dicoret beralasan; tidak bisa dihapus. Termasuk izin WFH (26 Des) yang belum tersalin ke Allegro Project
 //   v30 21 Des 2026 13.15  (Firda) payroll bulanan: isian manual insentif proyek ((proyek - pengurang asisten) x tarif, diperiksa rules), bonus admin, bonus pengerjaan gajian; ketiganya ikut kotor
 //   v29 19 Des 2026 15.09  (Bang Syam) [ADMIN PROYEK] upload RAB pengganti / section baru bernilai DI ATAS Rp10 miliar (totalRab di apRabHarga) hanya disetujui Direksi; sampai Rp10 miliar Head Admin boleh menyetujui dengan perluDiketahuiDireksi = true, lalu Direksi menandai diketahuiDireksiOleh/diketahuiDireksiAt (hanya kedua kolom itu, atas namanya sendiri, sekali)
 //   v28 16 Des 2026 09.42  (Bang Syam) foto profil diganti LANGSUNG tanpa ajuan: pemiliknya sendiri atau Admin/Finance/HR/Owner untuk siapa pun, hanya kolom foto (tanpa karyawanSah, jadi karyawan ber-NIK sementara tetap bisa); NIK boleh diajukan karyawan sendiri lewat ajuanDataKaryawan (16 angka, selalu terbuka), diterapkan bersama nikSebelumnya/nikDiubahOleh/nikDiubahPada; izin pulang (izinKeluar) boleh diputuskan Finance, kecuali izin miliknya sendiri
@@ -3785,6 +3786,68 @@ service cloud.firestore {
           && request.resource.data.dicoretOleh == emailUser()
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['dicoret', 'alasanCoret', 'dicoretOleh', 'dicoretPada', 'riwayat']))
+      );
+
+      // Tidak pernah dihapus, siapa pun perannya.
+      allow delete: if false;
+    }
+
+    // ---------- [ADMIN PROYEK] pengeluaran lama (29 Des 2026, Pak Reinaldo) ----------
+    // Biaya proyek yang SUDAH dibayar sebelum proyek memakai aplikasi ini, diinput
+    // ulang supaya laporan RAB vs Realisasi lengkap (frontend/lib/pengeluaranLama.mjs).
+    // Tanpa alur persetujuan/pembayaran. Satu dokumen = satu pengeluaran dengan satu
+    // item penanda pos/pekerjaan RAB yang nilainya sama dengan nominal.
+    function pencatatLama() {
+      return superProyek() || berperanProyek(['SUPER_ADMIN', 'HEAD_ADMIN', 'ADMIN_PROYEK', 'ADMIN_DATA']);
+    }
+    function itemLamaSah(it, nominal) {
+      return it.nama is string && it.nama.size() > 0
+        && it.volume == 1
+        && it.hargaSatuan == nominal
+        && it.total == nominal
+        && it.klasifikasi is string;
+    }
+
+    match /apPengeluaranLama/{lamaId} {
+      // QS ikut membaca karena laporan RAB vs Realisasi menghitungnya.
+      allow read: if atasanProyek() || berperanProyek(['ADMIN_PROYEK', 'ADMIN_DATA', 'QS']);
+
+      allow create: if pencatatLama()
+        && request.resource.data.keys().hasOnly(['projectCode', 'tanggal', 'kategori', 'pihak', 'keterangan', 'nominal',
+             'nomorNota', 'fotoNotaUrl', 'items', 'klasifikasi', 'sumber', 'dicatatOleh', 'dicatatPada', 'dicoret'])
+        && request.resource.data.projectCode is string
+        && exists(/databases/$(database)/documents/projects/$(request.resource.data.projectCode))
+        && request.resource.data.tanggal is string
+        && request.resource.data.tanggal.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.kategori in ['MATERIAL', 'UPAH', 'LAIN']
+        && request.resource.data.keterangan is string && request.resource.data.keterangan.size() > 0
+        && request.resource.data.nominal is number && request.resource.data.nominal > 0
+        && request.resource.data.items is list && request.resource.data.items.size() == 1
+        && itemLamaSah(request.resource.data.items[0], request.resource.data.nominal)
+        && request.resource.data.sumber in ['MANUAL', 'EXCEL']
+        && request.resource.data.dicatatOleh == emailUser()
+        && request.resource.data.dicatatPada == request.time
+        && request.resource.data.dicoret == false
+        && (request.resource.data.get('fotoNotaUrl', '') == ''
+            || fotoCloudinary(request.resource.data.fotoNotaUrl));
+
+      // Tanggal, nominal, keterangan, dan pencatat BEKU. Hanya dua perubahan:
+      //  1. memetakan / mengganti pekerjaan RAB (item tetap satu, nilainya tetap);
+      //  2. mencoret — sekali jalan, wajib beralasan, tidak bisa dibatalkan.
+      allow update: if pencatatLama() && resource.data.dicoret == false && (
+        (request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['items', 'klasifikasi', 'dipetakanOleh', 'dipetakanPada'])
+          && request.resource.data.items is list && request.resource.data.items.size() == 1
+          && itemLamaSah(request.resource.data.items[0], resource.data.nominal)
+          && request.resource.data.items[0].nama == resource.data.items[0].nama
+          && request.resource.data.dipetakanOleh == emailUser())
+        ||
+        (request.resource.data.dicoret == true
+          && request.resource.data.alasanCoret is string
+          && request.resource.data.alasanCoret.size() > 0
+          && request.resource.data.dicoretOleh == emailUser()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['dicoret', 'alasanCoret', 'dicoretOleh', 'dicoretPada']))
       );
 
       // Tidak pernah dihapus, siapa pun perannya.

@@ -146,6 +146,8 @@ export const KATALOG_IZIN_PROYEK: KelompokHak[] = [
       h("kasbon.catat", "Catat kasbon pekerja", ["HEAD_ADMIN", "ADMIN_PROYEK", "ADMIN_DATA"]),
       h("kasbon.verifikasi", "Verifikasi kasbon", ATASAN),
       h("kasbon.coret", "Coret kasbon", ["DIREKSI", "HEAD_ADMIN", "ADMIN_PROYEK", "ADMIN_DATA"]),
+      h("lama.lihat", "Lihat pengeluaran lama", ["DIREKSI", "HEAD_ADMIN", "ADMIN_PROYEK", "ADMIN_DATA"]),
+      h("lama.catat", "Input pengeluaran lama", ["HEAD_ADMIN", "ADMIN_PROYEK", "ADMIN_DATA"]),
       h("transfer.lihat", "Lihat pengajuan transfer", ["DIREKSI", "HEAD_ADMIN", "PURCHASING", "ADMIN_PROYEK", "ADMIN_DATA"]),
       h("transfer.ajukan", "Ajukan transfer", ["HEAD_ADMIN", "PURCHASING", "ADMIN_PROYEK", "ADMIN_DATA"]),
       h("transfer.approve", "Setujui transfer", ATASAN),
