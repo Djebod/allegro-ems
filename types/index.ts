@@ -678,6 +678,9 @@ export interface PengajuanLembur {
   jamLembur: number;
   alasan: string;
   lampiranUrl?: string | null;
+  /** Foto opsional saat mulai dan selesai lembur, bukti untuk yang memutuskan (29 Des 2026). */
+  fotoMulaiUrl?: string | null;
+  fotoSelesaiUrl?: string | null;
 
   /** Diajukan lewat batas waktu, jadi dimasukkan Admin/HR atas nama karyawan. */
   terlambat: boolean;

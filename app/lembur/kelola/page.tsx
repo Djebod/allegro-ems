@@ -10,6 +10,7 @@ import { daftarKaryawanAktif } from "@/lib/data";
 import { ajukanLembur, pantauSemuaLembur, putuskanLembur } from "@/lib/data-lembur";
 import { ambilHariLibur } from "@/lib/data-cuti";
 import KartuBatasKewenangan from "@/components/BatasKewenangan";
+import TautanFotoLembur, { FotoLemburBesar } from "@/components/TautanFotoLembur";
 import {
   BATAS_KOSONG,
   lemburPerluOwner,
@@ -328,6 +329,7 @@ function Isi() {
                         lihat lampiran
                       </a>
                     )}
+                    <TautanFotoLembur p={p} />
                     {p.catatanKeputusan && (
                       <p className="truncate text-[10px] text-muted" title={p.catatanKeputusan}>
                         {p.catatanKeputusan}
@@ -398,6 +400,7 @@ function Isi() {
                   Lihat lampiran
                 </a>
               )}
+              <FotoLemburBesar p={putus} />
             </div>
 
             {sendiriPutus && (

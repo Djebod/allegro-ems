@@ -24,7 +24,8 @@ import {
   type JenisPengajuanLembur,
 } from "@/lib/lembur";
 import { BATAS_AJUKAN_LEMBUR_HARI } from "@/lib/constants";
-import { FOLDER_LEMBUR, cloudinarySiap, unggahFoto } from "@/lib/cloudinary";
+import { FOLDER_LEMBUR, cloudinarySiap, fotoKecil, unggahFoto } from "@/lib/cloudinary";
+import TautanFotoLembur from "@/components/TautanFotoLembur";
 import { tanggalHariIni, tanggalPendek } from "@/lib/absensi";
 import type { Employee, HariLibur, PengajuanLembur, StatusPengajuan } from "@/types";
 
@@ -59,6 +60,10 @@ function Isi() {
   const [jamSelesai, setJamSelesai] = useState("19:00");
   const [alasan, setAlasan] = useState("");
   const [lampiran, setLampiran] = useState<string | null>(null);
+  const [fotoMulai, setFotoMulai] = useState<string | null>(null);
+  const [fotoSelesai, setFotoSelesai] = useState<string | null>(null);
+  /** Foto mana yang sedang diunggah, supaya hanya tombolnya yang menunjukkan "Mengunggah…". */
+  const [unggahKe, setUnggahKe] = useState<"mulai" | "selesai" | null>(null);
   const [sibuk, setSibuk] = useState(false);
   const berkas = useRef<HTMLInputElement>(null);
 
@@ -126,6 +131,8 @@ function Isi() {
     setJenis(j);
     setUntuk(employeeId);
     setTanggal(hariIni);
+    setFotoMulai(null);
+    setFotoSelesai(null);
     if (j === "MASUK_LIBUR") {
       setJamMulai("08:00");
       setJamSelesai("16:00");
@@ -151,6 +158,22 @@ function Isi() {
     }
   }
 
+  async function pilihFotoLembur(ke: "mulai" | "selesai", file?: File) {
+    if (!file) return;
+    setSalah(null);
+    setSibuk(true);
+    setUnggahKe(ke);
+    try {
+      const hasil = await unggahFoto(file, FOLDER_LEMBUR);
+      (ke === "mulai" ? setFotoMulai : setFotoSelesai)(hasil.url);
+    } catch (e) {
+      setSalah(e instanceof Error ? e.message : "Foto gagal diunggah.");
+    } finally {
+      setSibuk(false);
+      setUnggahKe(null);
+    }
+  }
+
   async function kirim() {
     setSalah(null);
     const target = pilihanUntuk.find((k) => k.id === (untuk || employeeId));
@@ -165,6 +188,8 @@ function Isi() {
         jamSelesai,
         alasan,
         lampiranUrl: lampiran,
+        fotoMulaiUrl: fotoMulai,
+        fotoSelesaiUrl: fotoSelesai,
         sumber: target.id === employeeId ? "SENDIRI" : "MANDOR",
         oleh: profile?.email || "",
         jenis,
@@ -173,6 +198,8 @@ function Isi() {
       setBuka(false);
       setAlasan("");
       setLampiran(null);
+      setFotoMulai(null);
+      setFotoSelesai(null);
       const nama = masukLibur ? "Pengajuan masuk hari libur" : "Pengakuan lembur";
       setPesan(
         target.id === employeeId
@@ -312,6 +339,7 @@ function Isi() {
                         lihat lampiran
                       </a>
                     )}
+                    <TautanFotoLembur p={p} />
                   </td>
                   <td>
                     <span className={`label-status ${warnaStatus(p.status)}`}>{NAMA_STATUS_LEMBUR[p.status]}</span>
@@ -431,7 +459,35 @@ function Isi() {
           </Field>
 
           <div>
-            <p className="mb-1 text-sm font-medium text-ink">Lampiran (opsional)</p>
+            <p className="mb-1 text-sm font-medium text-ink">
+              {masukLibur ? "Foto saat masuk dan pulang (opsional)" : "Foto mulai & selesai lembur (opsional)"}
+            </p>
+            <p className="mb-2 text-xs text-muted">
+              Foto di lokasi kerja saat mulai dan saat selesai, sebagai bukti untuk yang menyetujui. Boleh dari
+              kamera atau galeri.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <PilihFotoLembur
+                label={masukLibur ? "Foto saat masuk" : "Foto mulai lembur"}
+                url={fotoMulai}
+                mengunggah={unggahKe === "mulai"}
+                nonaktif={sibuk || !cloudinarySiap()}
+                onPilih={(f) => pilihFotoLembur("mulai", f)}
+                onHapus={() => setFotoMulai(null)}
+              />
+              <PilihFotoLembur
+                label={masukLibur ? "Foto saat pulang" : "Foto selesai lembur"}
+                url={fotoSelesai}
+                mengunggah={unggahKe === "selesai"}
+                nonaktif={sibuk || !cloudinarySiap()}
+                onPilih={(f) => pilihFotoLembur("selesai", f)}
+                onHapus={() => setFotoSelesai(null)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-sm font-medium text-ink">Lampiran lain (opsional)</p>
             <input
               ref={berkas}
               type="file"
@@ -461,11 +517,58 @@ function Isi() {
             onClick={kirim}
             disabled={sibuk || terlambat || (masukLibur && tanggalSah && !tanggalLibur)}
           >
-            {sibuk ? "Mengirim…" : "Kirim pengajuan"}
+            {unggahKe ? "Menunggu foto terunggah…" : sibuk ? "Mengirim…" : "Kirim pengajuan"}
           </button>
         </div>
       </Modal>
     </>
+  );
+}
+
+/** Satu kotak foto: pilih dari kamera/galeri, lihat pratinjau, atau hapus. */
+function PilihFotoLembur(props: {
+  label: string;
+  url: string | null;
+  mengunggah: boolean;
+  nonaktif: boolean;
+  onPilih: (f?: File) => void;
+  onHapus: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="rounded-lg border border-line p-2">
+      <p className="mb-2 text-xs font-semibold text-ink">{props.label}</p>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          props.onPilih(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {props.url ? (
+        <div className="space-y-2">
+          <a href={props.url} target="_blank" rel="noopener noreferrer">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={fotoKecil(props.url, 240)} alt={props.label} className="h-28 w-full rounded object-cover" />
+          </a>
+          <div className="flex gap-2">
+            <button className="btn-ringan px-2 py-1 text-[11px]" onClick={() => input.current?.click()} disabled={props.nonaktif}>
+              Ganti
+            </button>
+            <button className="btn-ringan px-2 py-1 text-[11px]" onClick={props.onHapus} disabled={props.nonaktif}>
+              Hapus
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="btn-ringan w-full" onClick={() => input.current?.click()} disabled={props.nonaktif}>
+          {props.mengunggah ? "Mengunggah…" : "📷 Ambil / pilih foto"}
+        </button>
+      )}
+    </div>
   );
 }
 

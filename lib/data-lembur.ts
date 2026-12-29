@@ -76,6 +76,8 @@ export async function ajukanLembur(opsi: {
   jamSelesai: string;
   alasan: string;
   lampiranUrl: string | null;
+  fotoMulaiUrl?: string | null;
+  fotoSelesaiUrl?: string | null;
   sumber: PengajuanLembur["sumber"];
   oleh: string;
   /** Bawaan LEMBUR. MASUK_LIBUR wajib menyertakan tanggalLibur. */
@@ -110,6 +112,8 @@ export async function ajukanLembur(opsi: {
     jamLembur: hasil.jamLembur,
     alasan: opsi.alasan.trim(),
     lampiranUrl: opsi.lampiranUrl,
+    fotoMulaiUrl: opsi.fotoMulaiUrl || null,
+    fotoSelesaiUrl: opsi.fotoSelesaiUrl || null,
     terlambat: hasil.terlambat,
     sumber: opsi.sumber,
     status: "DIAJUKAN" as StatusPengajuan,

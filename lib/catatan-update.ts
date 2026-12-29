@@ -27,6 +27,18 @@ const GAJI_STAF: Role[] = ["OWNER", "FINANCE"];
 
 export const CATATAN_UPDATE: CatatanUpdate[] = [
   {
+    tanggal: "2026-12-29",
+    judul: "Lembur: foto mulai dan selesai lembur",
+    poin: [
+      { teks: "Pengakuan Lembur → Ajukan kini punya dua kotak foto: foto mulai lembur dan foto selesai lembur (untuk masuk hari libur: foto saat masuk dan saat pulang). Sifatnya opsional, boleh diambil dari kamera atau galeri." },
+      { teks: "Fotonya tampil di riwayat pengajuan sebagai tautan 'foto mulai' dan 'foto selesai'." },
+      {
+        teks: "Kelola Lembur: foto mulai dan selesai tampil langsung di kotak keputusan, jadi bisa dicek sebelum menyetujui.",
+        peran: PENGELOLA,
+      },
+    ],
+  },
+  {
     tanggal: "2026-12-26",
     judul: "Jenis izin baru: WFH (kerja dari rumah)",
     poin: [
