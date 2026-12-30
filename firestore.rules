@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ============================================================
-//  VERSI RULES: 31 — ditulis 29 Des 2026 pukul 12.20 WIB
+//  VERSI RULES: 32 — ditulis 30 Des 2026 pukul 13.30 WIB
 //
 //  Firebase Console harus memuat versi ini. Sebelum dan sesudah Publish,
 //  bandingkan baris VERSI di atas dengan yang tampil di tab Rules.
@@ -10,6 +10,7 @@ rules_version = '2';
 //  Bang Syam, 15 Okt 2026).
 //
 //  Riwayat:
+//   v32 30 Des 2026 13.30  (Bang Syam) [ADMIN PROYEK] SPK & opname borongan: apSpk (tanpa harga, dibaca warga proyek untuk pilihan mandor di laporan harian), apSpkHarga (harga nego, rekening mandor, dibayar sebelum aplikasi; hanya level admin), apOpname (tambah-saja). SPK dibuat Head Admin/Admin Proyek, disetujui Direksi (bukan pengajunya); harga baru berlaku setelah disetujui. Retensi hanya diputuskan Direksi; tanpa keputusan retensi total bayar tertahan 90% nilai progres. Transfer jenis BORONGAN lahir bersama opname (saling menunjuk), rekening = apSpkHarga; menyetujui di atas 90% nilai progres wajib Direksi
 //   v31 29 Des 2026 12.20  (Pak Reinaldo) [ADMIN PROYEK] apPengeluaranLama: input ulang biaya proyek berjalan yang sudah dibayar (Finance/Head Admin/Admin Proyek); satu item penanda RAB bernilai = nominal; sesudah dicatat hanya pemetaan pekerjaan RAB yang boleh berubah, atau dicoret beralasan; tidak bisa dihapus. Termasuk izin WFH (26 Des) yang belum tersalin ke Allegro Project
 //   v30 21 Des 2026 13.15  (Firda) payroll bulanan: isian manual insentif proyek ((proyek - pengurang asisten) x tarif, diperiksa rules), bonus admin, bonus pengerjaan gajian; ketiganya ikut kotor
 //   v29 19 Des 2026 15.09  (Bang Syam) [ADMIN PROYEK] upload RAB pengganti / section baru bernilai DI ATAS Rp10 miliar (totalRab di apRabHarga) hanya disetujui Direksi; sampai Rp10 miliar Head Admin boleh menyetujui dengan perluDiketahuiDireksi = true, lalu Direksi menandai diketahuiDireksiOleh/diketahuiDireksiAt (hanya kedua kolom itu, atas namanya sendiri, sekali)
@@ -3008,7 +3009,9 @@ service cloud.firestore {
         && request.resource.data.status == 'DIAJUKAN'
         && request.resource.data.nominal is number
         && request.resource.data.nominal > 0
-        && request.resource.data.jenis in ['NOTA','KONTRA_BON','GAJI','KLAIM','TRANSPORT','LAIN']
+        && request.resource.data.jenis in ['NOTA','KONTRA_BON','GAJI','KLAIM','TRANSPORT','LAIN','BORONGAN']
+        // Borongan (30 Des 2026) hanya lahir bersama opname-nya, nilainya sama persis.
+        && (request.resource.data.jenis != 'BORONGAN' || transferBoronganSah(transferId))
         // Nama pengaju tidak bisa dipalsukan; dipakai untuk aturan
         // "pengaju tidak boleh menyetujui pengajuannya sendiri".
         && request.resource.data.diajukanOleh == emailUser();
@@ -3018,6 +3021,8 @@ service cloud.firestore {
         && request.resource.data.get('refId', '') == resource.data.get('refId', '')
         // Rincian item (dengan pos RAB-nya) ikut beku sejak diajukan.
         && request.resource.data.get('items', null) == resource.data.get('items', null)
+        // Hitungan borongan (nilai progres, sudah dibayar) beku sejak diajukan.
+        && request.resource.data.get('borongan', null) == resource.data.get('borongan', null)
         && ((
           // Approval final: Head Admin / Direksi. Nominal & penerima beku,
           // supaya angka tidak bisa digeser setelah diperiksa. Di atas batas
@@ -3026,6 +3031,8 @@ service cloud.firestore {
           && resource.data.status in ['DIAJUKAN','DIKEMBALIKAN']
           && request.resource.data.status in ['DISETUJUI','DIKEMBALIKAN']
           && (request.resource.data.status != 'DISETUJUI' || bolehSetujuiNominal(resource.data.nominal))
+          // Borongan: total bayar tidak melewati batas retensi; di atas 90% nilai progres hanya Direksi.
+          && (request.resource.data.status != 'DISETUJUI' || resource.data.jenis != 'BORONGAN' || boronganBolehDisetujui())
           && request.resource.data.nominal == resource.data.nominal
           && request.resource.data.penerima == resource.data.penerima
           && rekeningSumberTetap()
@@ -3852,6 +3859,173 @@ service cloud.firestore {
 
       // Tidak pernah dihapus, siapa pun perannya.
       allow delete: if false;
+    }
+
+    // ---------- [ADMIN PROYEK] SPK & opname borongan (30 Des 2026, Bang Syam) ----------
+    // Logika: frontend/lib/borongan.mjs. SPK per mandor (dari EMS) dibuat Head Admin / Admin
+    // Proyek, disetujui Direksi. Harga & rekening di apSpkHarga (PIC tidak melihat harga).
+    // Retensi hanya diputuskan Direksi; selama belum diputuskan, total pembayaran tertahan
+    // di 90% nilai progres. Tim operasional menyetujui pembayaran sampai 90%; di atasnya Direksi.
+    function pengelolaSpk() {
+      return superProyek() || berperanProyek(['SUPER_ADMIN', 'HEAD_ADMIN', 'ADMIN_PROYEK']);
+    }
+    function pembacaBorongan() {
+      return atasanProyek() || berperanProyek(['ADMIN_PROYEK', 'ADMIN_DATA', 'QS']);
+    }
+    function spkDoc(spkId) {
+      return get(/databases/$(database)/documents/apSpk/$(spkId)).data;
+    }
+    /** Persen nilai progres yang boleh dibayar total, dari keputusan retensi Direksi. */
+    function persenBatasRetensi(r) {
+      let s = r.get('status', 'BELUM');
+      return s == 'ADA' ? 100 - r.get('persen', 10) : ((s == 'TIDAK' || s == 'DILEPAS') ? 100 : 90);
+    }
+    function retensiSah(r) {
+      return r.keys().hasOnly(['status', 'persen', 'catatan', 'oleh', 'pada'])
+        && r.status in ['ADA', 'TIDAK', 'DILEPAS']
+        && (r.status != 'ADA' || (r.get('persen', 0) is number && r.get('persen', 0) > 0 && r.get('persen', 0) <= 30))
+        && r.oleh == emailUser();
+    }
+    /** Transfer BORONGAN baru: sama persis dengan opname yang lahir di batch yang sama. */
+    function transferBoronganSah(transferId) {
+      let d = request.resource.data;
+      let o = getAfter(/databases/$(database)/documents/apOpname/$(d.borongan.opnameId)).data;
+      return d.borongan.keys().hasOnly(['spkId', 'opnameId', 'nilaiKumulatif', 'sudahDibayar', 'persenBatas'])
+        && o.transferId == transferId
+        && o.spkId == d.borongan.spkId
+        && o.nominalBayar == d.nominal
+        && o.nilaiKumulatif == d.borongan.nilaiKumulatif
+        && o.sudahDibayar == d.borongan.sudahDibayar
+        && o.persenBatas == d.borongan.persenBatas
+        && d.refId == d.borongan.opnameId
+        && d.projectCode == o.projectCode
+        && d.penerima == getAfter(/databases/$(database)/documents/apSpkHarga/$(d.borongan.spkId)).data.penerima;
+    }
+    /** Menyetujui transfer BORONGAN: dalam batas retensi saat ini; di atas 90% hanya Direksi. */
+    function boronganBolehDisetujui() {
+      let b = resource.data.borongan;
+      let total = b.sudahDibayar + resource.data.nominal;
+      return total <= b.nilaiKumulatif * persenBatasRetensi(spkDoc(b.spkId).get('retensi', {})) / 100
+        && (total <= b.nilaiKumulatif * 90 / 100 || direksiProyek());
+    }
+
+    match /apSpk/{spkId} {
+      // PIC & lapangan ikut membaca: memilih mandor borongan di laporan harian. Tidak ada harga di sini.
+      allow read: if wargaProyek();
+
+      allow create: if pengelolaSpk()
+        && request.resource.data.keys().hasOnly(['projectCode', 'kode', 'judul', 'mandorId', 'mandorNama', 'items', 'status',
+             'pernahDisetujui', 'retensi', 'tanggalProgresAwal', 'catatan', 'dibuatOleh', 'dibuatPada', 'diajukanOleh', 'diajukanPada', 'riwayat'])
+        && request.resource.data.projectCode is string
+        && exists(/databases/$(database)/documents/projects/$(request.resource.data.projectCode))
+        && request.resource.data.mandorId is string && request.resource.data.mandorId.size() > 0
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 500
+        && request.resource.data.status == 'MENUNGGU'
+        && request.resource.data.pernahDisetujui == false
+        && request.resource.data.retensi.status == 'BELUM'
+        && request.resource.data.dibuatOleh == emailUser()
+        && request.resource.data.diajukanOleh == emailUser();
+
+      allow update: if (
+          // 1. Pengelola: mengubah isi, menautkan RAB, mengajukan (ulang) / mengajukan perubahan.
+          //    Tidak bisa menyetujui, tidak menyentuh retensi, proyek, dan mandor.
+          pengelolaSpk()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['judul', 'items', 'status', 'tanggalProgresAwal', 'catatan', 'diajukanOleh', 'diajukanPada', 'riwayat'])
+          && request.resource.data.items is list
+          && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 500
+          && (request.resource.data.status == resource.data.status
+              || (request.resource.data.status == 'MENUNGGU' && request.resource.data.diajukanOleh == emailUser()))
+        ) || (
+          // 2. Direksi memutuskan ajuan — bukan orang yang mengajukannya.
+          direksiProyek()
+          && resource.data.status == 'MENUNGGU'
+          && resource.data.diajukanOleh != emailUser()
+          && request.resource.data.status in ['DISETUJUI', 'DITOLAK']
+          && request.resource.data.disetujuiOleh == emailUser()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'pernahDisetujui', 'disetujuiOleh', 'disetujuiPada', 'alasanTolak', 'riwayat'])
+          && (request.resource.data.status == 'DITOLAK'
+              ? (request.resource.data.alasanTolak is string && request.resource.data.alasanTolak.size() > 0
+                 && request.resource.data.pernahDisetujui == resource.data.pernahDisetujui)
+              : request.resource.data.pernahDisetujui == true)
+        ) || (
+          // 3. Direksi menentukan retensi (ada & persennya / tidak ada / dilepas).
+          direksiProyek()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['retensi', 'riwayat'])
+          && retensiSah(request.resource.data.retensi)
+        );
+
+      allow delete: if false;
+    }
+
+    match /apSpkHarga/{spkId} {
+      allow read: if pembacaBorongan();
+
+      // Lahir di batch yang sama dengan apSpk-nya.
+      allow create: if pengelolaSpk()
+        && request.resource.data.keys().hasOnly(['projectCode', 'harga', 'penerima', 'dibayarAwal', 'hargaDisetujui',
+             'dibayarAwalDisetujui', 'diubahOleh', 'diubahPada'])
+        && !exists(/databases/$(database)/documents/apSpk/$(spkId))
+        && getAfter(/databases/$(database)/documents/apSpk/$(spkId)).data.status == 'MENUNGGU'
+        && getAfter(/databases/$(database)/documents/apSpk/$(spkId)).data.projectCode == request.resource.data.projectCode
+        && request.resource.data.harga is map
+        && request.resource.data.penerima is map
+        && request.resource.data.hargaDisetujui is map && request.resource.data.hargaDisetujui.size() == 0
+        && request.resource.data.dibayarAwal is number && request.resource.data.dibayarAwal >= 0
+        && request.resource.data.dibayarAwalDisetujui == 0
+        && request.resource.data.diubahOleh == emailUser();
+
+      allow update: if (
+          // Pengelola: rekening kapan saja; harga & pembayaran awal hanya bersama ajuan yang menunggu Direksi.
+          pengelolaSpk()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['harga', 'penerima', 'dibayarAwal', 'diubahOleh', 'diubahPada'])
+          && request.resource.data.diubahOleh == emailUser()
+          && request.resource.data.harga is map
+          && request.resource.data.dibayarAwal is number && request.resource.data.dibayarAwal >= 0
+          && ((request.resource.data.harga == resource.data.harga && request.resource.data.dibayarAwal == resource.data.dibayarAwal)
+              || getAfter(/databases/$(database)/documents/apSpk/$(spkId)).data.status == 'MENUNGGU')
+        ) || (
+          // Direksi menyetujui: harga & pembayaran awal yang diajukan menjadi yang berlaku (bersamaan dengan apSpk).
+          direksiProyek()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['hargaDisetujui', 'dibayarAwalDisetujui', 'disetujuiOleh', 'disetujuiPada'])
+          && request.resource.data.hargaDisetujui == resource.data.harga
+          && request.resource.data.dibayarAwalDisetujui == resource.data.dibayarAwal
+          && request.resource.data.disetujuiOleh == emailUser()
+          && get(/databases/$(database)/documents/apSpk/$(spkId)).data.status == 'MENUNGGU'
+          && getAfter(/databases/$(database)/documents/apSpk/$(spkId)).data.status == 'DISETUJUI'
+        );
+
+      allow delete: if false;
+    }
+
+    match /apOpname/{opnameId} {
+      allow read: if pembacaBorongan();
+
+      // Tambah-saja. Koreksi volume dilakukan di opname berikutnya (kumulatif diisi manual).
+      allow create: if pengelolaSpk()
+        && request.resource.data.keys().hasOnly(['spkId', 'projectCode', 'kode', 'ke', 'tanggal', 'periodeMulai', 'periodeSampai',
+             'baris', 'nilaiKumulatif', 'nilaiLalu', 'persenBatas', 'sudahDibayar', 'nominalBayar', 'perluDireksi',
+             'catatan', 'transferId', 'dibuatOleh', 'dibuatPada'])
+        && spkDoc(request.resource.data.spkId).pernahDisetujui == true
+        && spkDoc(request.resource.data.spkId).projectCode == request.resource.data.projectCode
+        && request.resource.data.baris is list && request.resource.data.baris.size() <= 500
+        && request.resource.data.tanggal is string
+        && request.resource.data.tanggal.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.nilaiKumulatif is number && request.resource.data.nilaiKumulatif >= 0
+        && request.resource.data.sudahDibayar is number && request.resource.data.sudahDibayar >= 0
+        && request.resource.data.nominalBayar is number && request.resource.data.nominalBayar >= 0
+        && request.resource.data.persenBatas == persenBatasRetensi(spkDoc(request.resource.data.spkId).get('retensi', {}))
+        && request.resource.data.dibuatOleh == emailUser()
+        && (request.resource.data.nominalBayar == 0
+            ? request.resource.data.transferId == ''
+            : (request.resource.data.sudahDibayar + request.resource.data.nominalBayar
+                 <= request.resource.data.nilaiKumulatif * request.resource.data.persenBatas / 100
+               && getAfter(/databases/$(database)/documents/apPaymentRequests/$(request.resource.data.transferId)).data.borongan.opnameId == opnameId));
+
+      allow update, delete: if false;
     }
 
     // ---------- koleksi lain masih ditutup ----------
